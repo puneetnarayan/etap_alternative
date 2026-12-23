@@ -1,4 +1,5 @@
 import { DEFAULT_MCC_ASSUMPTIONS, DEFAULT_OPTIONS } from "@/core";
+import HomeGate from "./HomeGate";
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
@@ -25,6 +26,7 @@ export default function Home() {
   const o = DEFAULT_OPTIONS;
   const a = DEFAULT_MCC_ASSUMPTIONS;
   return (
+    <HomeGate>
     <main>
       <h1>Open Power Design</h1>
       <p>
@@ -60,5 +62,6 @@ export default function Home() {
         The tools are preliminary engineering aids and not a substitute for approved electrical design.
       </p>
     </main>
+    </HomeGate>
   );
 }

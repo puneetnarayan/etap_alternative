@@ -9,6 +9,9 @@ import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "@/core/design-ba
 import { loadBasis, saveBasis } from "./designBasisStore";
 import { DEFAULT_ACB_MAX_LOADING, DEFAULT_INCOMER_ACB_A, INCOMER_ACB_OPTIONS, appendFeedersToSheet, designImccs, imccFeederRows, parseImccLoadList, planIntake, type ImccDesignSet, type ImccFeederRow } from "@/core";
 import { loadLoadList, saveLoadList, type StoredLoadList } from "./loadListStore";
+import { Crumb, GuidedSidebar, Palette, TopBar, isViewKey, pageOf, type Badge, type ExportKind, type ViewKey } from "./chrome";
+import { useSldModel } from "./useSldModel";
+import type { SldModel } from "@/core";
 
 export type TabKey = "transformers" | "bom" | "imcc";
 
@@ -59,6 +62,14 @@ interface Shell {
   loadError: string;
   /** Build the MCC workbook from the load list and download it. Only called from a click. */
   generate: () => Promise<void>;
+  /** The layout view chosen with the buttons in the top bar (all views show the same data). */
+  view: ViewKey;
+  setView: (v: ViewKey) => void;
+  /** A download asked for in the Export menu that the SLD page runs (it needs the SLD model). */
+  exportRequest: ExportKind | null;
+  clearExport: () => void;
+  /** The SLD model of the current load list (views A, B, C; null in the classic view or without a list). */
+  sldModel: SldModel | null;
 }
 
 const ShellContext = createContext<Shell | null>(null);
@@ -84,6 +95,7 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").r
 
 const IMCC_KEY = "opd:imcc:v1";
 const IMCC_LIST_KEY = "opd:imcc-list:v1";
+const VIEW_KEY = "opd:view:v1";
 // The IMCC tab is a different colour (teal) from the PMCC tabs (blue).
 const IMCC_IDLE = "#E3F4F1";
 const IMCC_ACTIVE = "#BFE6DF";
@@ -119,6 +131,19 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [incomerAcbA, setIncomerAcbState] = useState<number>(DEFAULT_INCOMER_ACB_A);
   const [loadError, setLoadError] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [view, setViewState] = useState<ViewKey>("classic");
+  const [exportRequest, setExportRequest] = useState<ExportKind | null>(null);
+  const [sideOpen, setSideOpen] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (isViewKey(v)) setViewState(v); } catch { /* classic */ } }, []);
+  const setView = (v: ViewKey) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
+  // View B starts with the icon column, the others with the full sidebar.
+  useEffect(() => { setSideOpen(view !== "b"); }, [view]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen(true); } };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
   const fileInput = useRef<HTMLInputElement>(null);
   // Read after mount: the server render has no browser storage.
   useEffect(() => {
@@ -149,6 +174,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   assumptionsRef.current = assumptions;
   const pathname = usePathname();
   const router = useRouter();
+  const sld = useSldModel({ loadList, assumptions, basis, enabled: view !== "classic", refreshKey: pathname });
 
   const generate = useCallback<Shell["generate"]>(async () => {
     const list = loadListRef.current ?? loadLoadList();
@@ -227,7 +253,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
     void generate();
   };
 
-  const ctx = useMemo(() => ({ status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, pendingDownload, clearDownload: () => setPendingDownload(null) }), [status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onExport = (id: string) => {
+    if (id === "sld-pdf" || id === "breaker" || id === "load" || id === "equipment") {
+      setExportRequest(id);
+      if (pathname !== "/sld") router.push("/sld");
+    } else if (id === "mcc") { router.push("/mcc-load-list"); void generate(); }
+    else if (id === "transformers" || id === "bom" || id === "imcc") { setPendingDownload(id); router.push(`/${id}`); }
+  };
+  const goTo = (href: string) => router.push(href);
+
+  const ctx = useMemo(() => ({ status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model }), [view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sidebar tabs: pastel, with a coloured bar on the active one.
   const tab = (active: boolean, activeBg: string, bar = "#B8AE96", idleBg = "transparent") => ({
     display: "flex", alignItems: "center", gap: 10, padding: "6px 8px", borderRadius: 8, textDecoration: "none", color: "#222",
@@ -236,10 +271,76 @@ export default function AppShell({ children }: { children: ReactNode }) {
   });
   const heading = { fontSize: 11, letterSpacing: 0.6, textTransform: "uppercase" as const, color: "#7a6f58", padding: "8px 6px 2px" };
 
+  const inputBox = (isOpen: boolean) => (
+    <>
+      {isOpen && <div style={heading}>Input files</div>}
+      <div
+        role="button" tabIndex={0} title="Drop a PMCC and/or an IMCC load list (.xlsx). The file name must start with PMCC or IMCC."
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => { e.preventDefault(); setDragging(false); void intake(Array.from(e.dataTransfer.files)); }}
+        onClick={() => fileInput.current?.click()}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") fileInput.current?.click(); }}
+        style={{
+          border: "2px dashed #C9BC9E", borderRadius: 8, padding: isOpen ? "8px 6px" : "4px 0", textAlign: "center", cursor: "pointer",
+          fontSize: 13, marginBottom: 6, overflowWrap: "anywhere", background: dragging ? "#D5EFDD" : "#FFFDF7", color: "#222",
+        }}
+      >
+        {isOpen
+          ? (
+            <>
+              <div>PMCC: {loadList ? <b>{loadList.fileName}</b> : "none"}</div>
+              <div>IMCC: {imccList ? <b>{imccList.fileName}</b> : "none"}</div>
+              <div style={{ opacity: 0.75 }}>Drop or click to add or replace (name starts with PMCC or IMCC)</div>
+            </>
+          )
+          : <span aria-label="Load list upload">📂</span>}
+        <input ref={fileInput} type="file" accept=".xlsx" multiple hidden onChange={(e) => { void intake(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+      </div>
+      {loadError && isOpen && <div role="alert" style={{ color: "#b3261e", fontSize: 13, padding: "0 4px 6px" }}>{loadError}</div>}
+      <button type="button" onClick={() => void useSamples()} title="Load the PMCC and IMCC sample files and show the output" style={{ ...tab(false, "#DDEBFA"), justifyContent: "center", border: "1px solid #B9D2EE", fontSize: 13 }}>
+        <span aria-hidden>▶</span>{isOpen && <span><b>Use sample files</b></span>}
+      </button>
+      {isOpen && (
+        <div style={{ fontSize: 12, padding: "4px 6px 0" }}>
+          Samples:{" "}
+          <a href="/PMCC_sample_load_list.xlsx" download>PMCC</a> · <a href="/IMCC_sample_load_list.xlsx" download>IMCC</a>
+        </div>
+      )}
+
+    </>
+  );
+
+  // Same values as the defaults? (key order does not matter: the saved copy is re-built when it is read back)
+  const canon = (v: unknown) => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+  const isDefaultBasis = canon(basis) === canon(DEFAULT_DESIGN_BASIS) && canon(assumptions) === canon(DEFAULT_MCC_ASSUMPTIONS);
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const badges: Record<string, Badge | undefined> = {
+    "/design-basis": isDefaultBasis ? { text: "defaults", tone: "mute" } : { text: "edited", tone: "ok" },
+    "/transformers": sld.model ? { text: plural(sld.model.sets.length, "set"), tone: "ok" } : undefined,
+    "/imcc": imccList ? { text: plural(imccFeeders.length, "incomer"), tone: "ok" } : undefined,
+    "/load-flow": { text: "draft", tone: "mute" },
+  };
+  const CALC_PAGES = ["/transformers", "/imcc", "/mcc-load-list", "/sld", "/bom"];
+  const hasData = pathname === "/imcc" ? !!imccList : !!loadList;
+  const crumbChips: { text: string; tone: Badge["tone"] }[] = [
+    { text: "preliminary", tone: "mute" },
+    ...(CALC_PAGES.includes(pathname) ? [hasData ? { text: "calculated", tone: "ok" as const } : { text: "no data", tone: "warn" as const }] : []),
+  ];
+  const modern = view !== "classic";
+
   return (
     <ShellContext.Provider value={ctx}>
-      <div style={{ display: "flex", minHeight: "100vh" }}>
-        <nav
+      <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
+      <TopBar
+        view={view} setView={setView} pmcc={loadList?.fileName ? (rawList?.fileName ?? loadList.fileName) : undefined} imcc={imccList?.fileName}
+        onSearch={() => setPaletteOpen(true)} onExport={onExport} hasList={!!loadList} hasImcc={!!imccList}
+      />
+      <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
+        {modern && (
+          <GuidedSidebar open={sideOpen} setOpen={setSideOpen} pathname={pathname} inputBox={inputBox(true)} badges={badges} autoFeeders={autoFeeders} setAutoFeeders={setAutoFeeders} />
+        )}
+        {!modern && <nav
           aria-label="Main"
           style={{ width: open ? 236 : 52, flexShrink: 0, borderRight: "1px solid #E4DCCB", background: "#FBF8F2", padding: 8, boxSizing: "border-box" }}
         >
@@ -249,41 +350,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             style={{ ...tab(false, "#EDE6D8"), width: 36, justifyContent: "center", fontSize: 20, marginBottom: 6 }}
           >☰</button>
 
-          {open && <div style={heading}>Input files</div>}
-          <div
-            role="button" tabIndex={0} title="Drop a PMCC and/or an IMCC load list (.xlsx). The file name must start with PMCC or IMCC."
-            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => { e.preventDefault(); setDragging(false); void intake(Array.from(e.dataTransfer.files)); }}
-            onClick={() => fileInput.current?.click()}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") fileInput.current?.click(); }}
-            style={{
-              border: "2px dashed #C9BC9E", borderRadius: 8, padding: open ? "8px 6px" : "4px 0", textAlign: "center", cursor: "pointer",
-              fontSize: 13, marginBottom: 6, overflowWrap: "anywhere", background: dragging ? "#D5EFDD" : "#FFFDF7", color: "#222",
-            }}
-          >
-            {open
-              ? (
-                <>
-                  <div>PMCC: {loadList ? <b>{loadList.fileName}</b> : "none"}</div>
-                  <div>IMCC: {imccList ? <b>{imccList.fileName}</b> : "none"}</div>
-                  <div style={{ opacity: 0.75 }}>Drop or click to add or replace (name starts with PMCC or IMCC)</div>
-                </>
-              )
-              : <span aria-label="Load list upload">📂</span>}
-            <input ref={fileInput} type="file" accept=".xlsx" multiple hidden onChange={(e) => { void intake(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
-          </div>
-          {loadError && open && <div role="alert" style={{ color: "#b3261e", fontSize: 13, padding: "0 4px 6px" }}>{loadError}</div>}
-          <button type="button" onClick={() => void useSamples()} title="Load the PMCC and IMCC sample files and show the output" style={{ ...tab(false, "#DDEBFA"), justifyContent: "center", border: "1px solid #B9D2EE", fontSize: 13 }}>
-            <span aria-hidden>▶</span>{open && <span><b>Use sample files</b></span>}
-          </button>
-          {open && (
-            <div style={{ fontSize: 12, padding: "4px 6px 0" }}>
-              Samples:{" "}
-              <a href="/PMCC_sample_load_list.xlsx" download>PMCC</a> · <a href="/IMCC_sample_load_list.xlsx" download>IMCC</a>
-            </div>
-          )}
-
+          {inputBox(open)}
           {open && <div style={heading}>General</div>}
           <Link href="/" style={tab(pathname === "/", "#E6E1D6")} title="Home"><span aria-hidden>🏠</span>{open && <span>Home</span>}</Link>
 
@@ -335,11 +402,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
             {status.kind === "no-list" && open && "No load list yet: add one at the top of this sidebar."}
             {status.kind === "error" && open && <span role="alert" style={{ color: "#b3261e" }}>Could not generate: {status.message}</span>}
           </div>
-        </nav>
+        </nav>}
         <div style={{ flex: 1, minWidth: 0, padding: "0.75rem 1rem" }}>
-          <div style={{ maxWidth: 1100, margin: "0 auto" }}>{children}</div>
+          <div style={{ maxWidth: view === "b" && pathname === "/sld" ? "none" : 1100, margin: "0 auto" }}>
+            {modern && <Crumb info={pageOf(pathname)} chips={crumbChips} />}
+            {children}
+          </div>
         </div>
       </div>
+      </div>
+      {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} onGo={goTo} onExport={onExport} hasList={!!loadList} hasImcc={!!imccList} />}
     </ShellContext.Provider>
   );
 }

@@ -9,6 +9,7 @@ import {
 } from "@/core";
 import { useShell } from "../AppShell";
 import { saveSizing } from "../sizingStore";
+import { Tabs } from "../chrome";
 
 // Tables follow the Excel report: light orange headers, thin borders, numbers and percentages centred,
 // green / red for within / over a limit, pastels for W, S, DOL, VFD and Feeder.
@@ -85,7 +86,10 @@ function reportFileName(inputName: string, volts: number) {
 }
 
 export default function TransformerSizing() {
-  const { loadList, imccFeeders, autoFeeders, pendingDownload, clearDownload } = useShell();
+  const { loadList, imccFeeders, autoFeeders, pendingDownload, clearDownload, view } = useShell();
+  const [ctab, setCtab] = useState<"result" | "settings">("result"); // view C: tabs
+  const showSettings = view !== "c" || ctab === "settings";
+  const showResult = view !== "c" || ctab === "result";
   const parsed = useMemo(() => (loadList ? parseLoadSheet(loadList.sheet) : null), [loadList]);
   const rows: RawLoadRow[] | null = parsed && parsed.errors.length === 0 ? parsed.rows : null;
   const loadError = parsed ? parsed.errors.join(" ") : "";
@@ -206,6 +210,8 @@ export default function TransformerSizing() {
         {report.kind === "error" && <p role="alert" style={{ color: BAD }}>{report.message}</p>}
       </div>
 
+      {view === "c" && <Tabs tabs={[{ key: "result", label: "Result" }, { key: "settings", label: "Settings and assumptions" }]} value={ctab} onChange={setCtab} />}
+      <div style={{ display: showSettings ? "block" : "none" }}>
       <h3>Transformers</h3>
       <div style={{ display: "grid", gap: 10 }}>
         <fieldset style={{ border: "1px solid #888", borderRadius: 6 }}>
@@ -317,7 +323,9 @@ export default function TransformerSizing() {
           Loads given in amps are converted to kVA at the voltage above (690 V loads at 690 V).
         </p>
       </fieldset>
+      </div>
 
+      <div style={{ display: showResult ? "block" : "none" }}>
       {runs.map(({ tx, result, alternative }) => (
         <section key={tx.id}>
           {runs.length > 1 && <h2 style={{ borderBottom: "2px solid #888" }}>{tx.label}</h2>}
@@ -327,6 +335,7 @@ export default function TransformerSizing() {
           />
         </section>
       ))}
+      </div>
     </div>
   );
 }
