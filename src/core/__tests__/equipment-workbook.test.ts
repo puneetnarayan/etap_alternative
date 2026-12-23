@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_OPTIONS, buildSld, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
+import { profinetSwitches, profinetUsablePorts, sanitizeDesignBasis } from "..";
 import { buildEquipmentWorkbook, equipmentLines, equipmentWorkbookBuffer } from "../equipment-workbook";
 
 const row = (o: Partial<RawLoadRow>): RawLoadRow => ({ rowNumber: 2, description: "x", type: "", voltageV: 433, status: "W", ...o });
@@ -41,6 +42,29 @@ describe("panel schedule, equipment schedule and BOQ", () => {
     expect(l.some((x) => x.category === "CT" && x.feeder === "Small pump")).toBe(false);
   });
 
+  it("PROFINET switches: relays of a set / usable ports (24 less 20 % spare, rounded down, less 2 uplinks = 17), rounded up, per set", () => {
+    expect(profinetUsablePorts()).toBe(17); // floor(24 x 0.8 = 19.2) = 19, less 2
+    expect([0, 1, 17, 18, 34, 35].map((n) => profinetSwitches(n))).toEqual([0, 1, 1, 2, 2, 3]);
+    const small = sanitizeDesignBasis({ profinetSwitch: { ports: 8, sparePct: 25, uplinkPorts: 1 } }); // floor(6) - 1 = 5
+    expect(profinetUsablePorts(small)).toBe(5);
+    expect(profinetSwitches(11, small)).toBe(3);
+    expect(sanitizeDesignBasis({ profinetSwitch: { ports: 1, sparePct: 150 } }).profinetSwitch).toEqual({ ports: 24, sparePct: 20, uplinkPorts: 2 });
+    const m = model();
+    const l = equipmentLines(m);
+    const relays = qty(l, "Relay");
+    expect(relays).toBe(5);
+    expect(qty(l, "PROFINET switch")).toBe(m.sets.length * 1); // 5 relays in the one set: 1 switch
+    const wb = buildEquipmentWorkbook(m);
+    const das = wb.getWorksheet("Design assumptions")!;
+    expect(das.getCell("B5").value).toBe(24); expect(das.getCell("B6").value).toBe(20); expect(das.getCell("B7").value).toBe(2);
+    expect(val(das.getCell("B8"))).toBe(17);
+    const eq = wb.getWorksheet("Equipment schedule")!;
+    let formula = "";
+    eq.eachRow((r, n) => { if (n >= 5 && r.getCell(5).value === "PROFINET switch") formula = (r.getCell(8).value as { formula: string }).formula; });
+    expect(formula).toContain("'Design assumptions'!$B$8");
+    expect(formula).toContain('"Relay"');
+  });
+
   it("the BOQ cells are SUMIFS over the equipment schedule and agree with the counts", () => {
     const wb = buildEquipmentWorkbook(model());
     const eq = wb.getWorksheet("Equipment schedule")!;
@@ -55,7 +79,7 @@ describe("panel schedule, equipment schedule and BOQ", () => {
       if (r.getCell(1).value === "VFD") { expect(f.result).toBe(1); found++; }
     });
     expect(found).toBe(2);
-    const sum = [...Array(eq.rowCount)].reduce((s, _, i) => s + (Number(eq.getRow(i + 5).getCell(8).value) || 0), 0);
+    const sum = [...Array(eq.rowCount)].reduce((s, _, i) => s + (Number(val(eq.getRow(i + 5).getCell(8))) || 0), 0);
     let boqSum = 0; boq.eachRow((r, n) => { if (n >= 5) boqSum += Number(val(r.getCell(4))) || 0; });
     expect(boqSum).toBe(sum); // every equipment line is in exactly one BOQ row
   });

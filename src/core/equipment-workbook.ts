@@ -7,6 +7,7 @@
 import ExcelJS from "exceljs";
 import { DEFAULT_MCC_ASSUMPTIONS, type MccAssumptions } from "./mcc-breaker";
 import { stripAuthor } from "./mcc-workbook";
+import { profinetSwitches, profinetUsablePorts } from "./design-basis";
 import type { SldModel } from "./sld";
 
 const INPUT = "FFDDEBF7";
@@ -18,7 +19,7 @@ const BORDER = { top: THIN, bottom: THIN, left: THIN, right: THIN };
 const CENTER = { vertical: "middle" as const, horizontal: "center" as const, wrapText: true };
 const LEFT = { vertical: "middle" as const, horizontal: "left" as const, wrapText: true };
 
-const CATEGORIES = ["Transformer", "Incomer ACB", "Bus coupler ACB", "Outgoing breaker", "Outgoing breaker (PMCC/IMCC feeders)", "CT", "Relay", "Starter", "VFD", "Spare cable run"] as const;
+const CATEGORIES = ["Transformer", "Incomer ACB", "Bus coupler ACB", "Outgoing breaker", "Outgoing breaker (PMCC/IMCC feeders)", "CT", "Relay", "Starter", "VFD", "Spare cable run", "PROFINET switch"] as const;
 type Category = (typeof CATEGORIES)[number];
 
 export interface EquipmentLine {
@@ -70,6 +71,12 @@ export function equipmentLines(model: SldModel): EquipmentLine[] {
       if (model.couplerCtA) out.push({ set: set.index, section: bc, tag: "", feeder: `Bus coupler ${bc}`, category: "CT", spec: ct(model.couplerCtA), rating: model.couplerCtA, qty: 1, duty: "Common", note: "" });
     }
   }
+  // PROFINET switches of each set come last (their quantity formula reads the relay lines above them).
+  for (const set of model.sets) {
+    const relays = out.filter((l) => l.set === set.index && l.category === "Relay").reduce((n, l) => n + l.qty, 0);
+    const sw = profinetSwitches(relays, b);
+    if (sw > 0) out.push({ set: set.index, section: "", tag: "", feeder: `PROFINET switches of set ${set.index}`, category: "PROFINET switch", spec: "PROFINET switch", rating: "", qty: sw, duty: "Common", note: `${b.profinetSwitch.ports} ports; ${relays} relays, one port each` });
+  }
   return out;
 }
 
@@ -105,6 +112,14 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     const r = E0 + i;
     const vals: (string | number)[] = [l.set, l.section, l.tag, l.feeder, l.category, l.spec, l.rating, l.qty, l.duty, l.note];
     vals.forEach((v, j) => { const c = eq.getCell(r, j + 1); c.value = v; cell(c, j === 7 || j === 6 ? SELECT : j >= 4 && j <= 5 ? SELECT : INPUT, false, j === 6 ? "0" : j === 7 ? "0" : undefined, j === 3 || j === 5 || j === 9); });
+    if (l.category === "PROFINET switch") {
+      // quantity = relays of the set / usable ports (Design assumptions B8), rounded up; the relay range stops above the first switch line
+      const lastBody = E0 + lines.findIndex((x) => x.category === "PROFINET switch") - 1;
+      const rng = (col: string) => `$${col}$${E0}:$${col}$${lastBody}`;
+      const c = eq.getCell(r, 8);
+      c.value = { formula: `IF('Design assumptions'!$B$8>0,ROUNDUP(SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"Relay")/'Design assumptions'!$B$8,0),0)`, result: l.qty };
+      cell(c, CALC, true, "0");
+    }
   });
   [7, 14, 12, 34, 26, 44, 16, 10, 10, 40].forEach((w, i) => { eq.getColumn(i + 1).width = w; });
   const R = (col: string) => `'Equipment schedule'!$${col}$${E0}:$${col}$${E1}`;
@@ -163,7 +178,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
   pr++;
   panel.getCell(pr, 1).value = "Per set: incomers, bus couplers, transformers"; panel.getCell(pr, 1).font = { name: "Calibri", bold: true, size: 12 };
   pr++;
-  ["Set", "", "Transformers", "Incomer ACBs", "Bus coupler ACBs", "Incomer / coupler CTs"].forEach((h, i) => { const c = panel.getCell(pr, i + 1); c.value = h; cell(c, ORANGE, true); });
+  ["Set", "", "Transformers", "Incomer ACBs", "Bus coupler ACBs", "Incomer / coupler CTs", "PROFINET switches"].forEach((h, i) => { const c = panel.getCell(pr, i + 1); c.value = h; cell(c, ORANGE, true); });
   pr++;
   for (const set of model.sets) {
     const mine = lines.filter((l) => l.set === set.index);
@@ -174,17 +189,30 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     const items: [string, number][] = [
       [fs("Transformer"), n("Transformer")], [fs("Incomer ACB"), n("Incomer ACB")], [fs("Bus coupler ACB"), n("Bus coupler ACB")],
       [`SUMIFS(${R("H")},${R("A")},$A${pr},${R("E")},"CT",${R("D")},"Incomer*")+SUMIFS(${R("H")},${R("A")},$A${pr},${R("E")},"CT",${R("D")},"Bus coupler*")`, ctN],
+      [fs("PROFINET switch"), n("PROFINET switch")],
     ];
     items.forEach(([formula, result], i) => { const c = panel.getCell(pr, 3 + i); c.value = { formula, result }; cell(c, CALC, false, "0"); });
     pr++;
   }
-  [7, 16, 14, 9, 9, 12, 14, 12, 9, 10, 8, 11, 11].forEach((w, i) => { panel.getColumn(i + 1).width = w; });
+  [7, 16, 14, 9, 9, 12, 14, 12, 9, 10, 8, 11, 11, 11].forEach((w, i) => { panel.getColumn(i + 1).width = w; });
   panel.getRow(4).height = 48;
 
   // ---------------- Design assumptions ----------------
   title(das, "Design assumptions (design basis used for this schedule)", "Values as on the Design basis page when the file was made. They are recorded here, not read by formulas. Preliminary design.");
   ["Parameter", "Value", "Note"].forEach((h, i) => { const c = das.getCell(4, i + 1); c.value = h; cell(c, ORANGE, true); });
   const bs = model.basis;
+  const sw: [string, number | { formula: string; result: number }, string][] = [
+    ["PROFINET switch: ports", bs.profinetSwitch.ports, "Switch size (user: 24 ports)"],
+    ["PROFINET switch: spare ports (%)", bs.profinetSwitch.sparePct, "Share of the ports kept spare (user: 20 %)"],
+    ["PROFINET switch: uplink ports", bs.profinetSwitch.uplinkPorts, "Ports reserved for uplinks to the PLC or other switches (user: 2)"],
+    ["PROFINET switch: relay ports usable", { formula: "ROUNDDOWN(B5*(1-B6/100),0)-B7", result: profinetUsablePorts(bs) }, "= ports less the spare share (rounded down) less the uplink ports. Switches of a set = relays of the set / this, rounded up (one port per relay)"],
+  ];
+  sw.forEach(([k, v, n], i) => {
+    const r = 5 + i;
+    das.getCell(r, 1).value = k; cell(das.getCell(r, 1), undefined, false, undefined, true);
+    das.getCell(r, 2).value = v as ExcelJS.CellValue; cell(das.getCell(r, 2), typeof v === "number" ? INPUT : CALC, false, "0");
+    das.getCell(r, 3).value = n; cell(das.getCell(r, 3), undefined, false, undefined, true);
+  });
   const rows: [string, string | number, string][] = [
     ["Design voltage for currents (V)", model.secondaryV, "433 V level calculated at this voltage"],
     ["Motor efficiency", a.efficiency, "Design basis 94 %: not manufacturer data"],
@@ -204,7 +232,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     ["Cable data", "To be provided", "Ampacity, derating, voltage drop limits, lengths: not supplied, cable sizing not done"],
   ];
   rows.forEach(([k, v, n], i) => {
-    const r = 5 + i;
+    const r = 10 + i;
     das.getCell(r, 1).value = k; cell(das.getCell(r, 1), undefined, false, undefined, true);
     das.getCell(r, 2).value = v; cell(das.getCell(r, 2), INPUT, false, typeof v === "number" ? "0.00" : undefined);
     das.getCell(r, 3).value = n; cell(das.getCell(r, 3), undefined, false, undefined, true);
@@ -218,6 +246,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     ["Counting", "One breaker, one CT (primary/1/1 with metering and protection classes) and one relay per outgoing feeder; one contactor, star-delta or soft starter per non-VFD motor; one VFD per VFD feeder. Standby feeders are real equipment and are included (shown in the standby column)."],
     ["PMCC/IMCC feeders", "Counted as listed in the load list, one outgoing breaker each; their breaker type, CT and relay are not defined in the app."],
     ["VFD", "VFD sizes are taken from the manufacturer's data; the schedule only counts them."],
+    ["PROFINET switches", "Every relay is on PROFINET. Switches per transformer set = relays of the set / usable ports (ports less the spare share, rounded down, less the uplink ports), rounded up. The parameters are on the Design assumptions sheet and the quantity recalculates. Cabling, the PLC and switch accessories are not counted."],
     ["Quantities", "The BOQ is a count from the SLD, not a procurement quantity: no spares, wastage or project allowances are added."],
   ];
   notes.getCell("A1").value = "Notes"; notes.getCell("A1").font = { name: "Calibri", bold: true, size: 14 };
