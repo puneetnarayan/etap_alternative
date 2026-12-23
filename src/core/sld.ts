@@ -47,6 +47,8 @@ export interface SldFeeder {
   replacedBy?: string;
   /** For a block: "3 listed, 2 counted". */
   note?: string;
+  /** Number of units counted in the loading (1 for a normal feeder; the counted number for a PMCC/IMCC block of one rating). */
+  qty?: number;
 }
 
 export interface SldSection {
@@ -124,18 +126,19 @@ function feederOf(l: SizedLoad, mcc: MccAssumptions, raw: RawLoadRow | undefined
 
 /** The fixed PMCC / IMCC feeders of a section, one entry per rating: "63 A: 3 listed, 2 counted". */
 function blocksOf(loads: SizedLoad[]): SldFeeder[] {
-  const by = new Map<number, { n: number; counted: number }>();
+  const by = new Map<number, { n: number; counted: number; kva: number }>();
   for (const l of loads.filter((x) => x.source === "mcc")) {
-    const e = by.get(l.amps ?? 0) ?? { n: 0, counted: 0 };
+    const e = by.get(l.amps ?? 0) ?? { n: 0, counted: 0, kva: 0 };
     e.n += 1;
     if (l.kva > 0) e.counted += 1;
+    e.kva += l.kva;
     by.set(l.amps ?? 0, e);
   }
   return [...by].sort((a, b) => b[0] - a[0]).map(([amps, e]) => {
     // The block's own breaker is not in the app: shown at the stated rating (next standard size).
     return {
-      description: `PMCC/IMCC feeders ${amps} A`, type: "BLOCK" as const, standby: false, ratedAmps: amps, currentA: amps, designA: amps, kva: 0, standbyKva: 0,
-      breaker: selectBreaker(amps), note: `${e.n} listed, ${e.counted} counted`,
+      description: `PMCC/IMCC feeders ${amps} A`, type: "BLOCK" as const, standby: false, ratedAmps: amps, currentA: amps, designA: amps, kva: e.kva, standbyKva: 0,
+      breaker: selectBreaker(amps), note: `${e.n} listed, ${e.counted} counted`, qty: e.counted,
       protection: { ...protectionFor(undefined, undefined, selectBreaker(amps)), ctRatio: undefined, ctPrimaryA: undefined, relay: "Feeder relay (current to PLC)" as const },
     };
   });
