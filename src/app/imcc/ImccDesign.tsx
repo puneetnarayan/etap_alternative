@@ -6,6 +6,7 @@ import {
   type BusResult, type ImccDesign, type OperatingState, type SwitchState,
 } from "@/core";
 import { useShell } from "../AppShell";
+import { Tabs } from "../chrome";
 
 const BORDER = `1px solid ${REPORT_COLORS.border}`;
 const th = { padding: "2px 6px", border: BORDER, background: REPORT_COLORS.header, color: "#000", fontWeight: "bold" as const, textAlign: "center" as const };
@@ -14,6 +15,8 @@ const left = { textAlign: "left" as const };
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
 
 export default function ImccDesign() {
+  const { view } = useShell();
+  const [ctab, setCtab] = useState<"boards" | "settings" | "feeders" | "input">("boards"); // view C: tabs
   const { pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA } = useShell();
   const [acbText, setAcbText] = useState(String(Math.round(acbMaxLoading * 100)));
   const [dragging, setDragging] = useState(false);
@@ -39,9 +42,21 @@ export default function ImccDesign() {
   }
 
   const all = design?.issues ?? [];
+  // View C shows one tab at a time (the others are only hidden, so nothing is lost); without a design only Input has content.
+  const tab = view === "c" && !design ? "input" : ctab;
+  const vis = (t: typeof ctab) => ({ display: view !== "c" || tab === t ? "block" : "none" });
 
   return (
     <div>
+      {(loadError || imccError) && <p role="alert" style={{ color: "crimson" }}>{loadError || imccError}</p>}
+      {intakeNotice && <p aria-live="polite">Loaded: {intakeNotice}</p>}
+      {view === "c" && (
+        <Tabs
+          tabs={[{ key: "boards", label: `IMCC boards (${design?.imccs.length ?? 0})` }, { key: "settings", label: "Settings" }, { key: "feeders", label: `PMCC feeders (${feeders.length})` }, { key: "input", label: "Input" }]}
+          value={tab} onChange={setCtab}
+        />
+      )}
+      <div style={vis("input")}>
       <div
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
         onDrop={(e) => { e.preventDefault(); setDragging(false); void intake(Array.from(e.dataTransfer.files)); }}
@@ -53,8 +68,6 @@ export default function ImccDesign() {
         {" "}The file name must start with <b>IMCC</b> (a file starting with <b>PMCC</b> goes to the PMCC design; both can be dropped together).
         <input ref={input} type="file" accept=".xlsx" multiple hidden onChange={(e) => { void intake(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
       </div>
-      {(loadError || imccError) && <p role="alert" style={{ color: "crimson" }}>{loadError || imccError}</p>}
-      {intakeNotice && <p aria-live="polite">Loaded: {intakeNotice}</p>}
       <p style={{ fontSize: 13, margin: "2px 0" }}><a href="/IMCC_sample_load_list.xlsx" download>Download a sample IMCC load list (.xlsx)</a> · <a href="/PMCC_sample_load_list.xlsx" download>sample PMCC load list (.xlsx)</a></p>
 
       <p style={{ margin: "6px 0", padding: "2px 8px", background: autoFeeders ? REPORT_COLORS.within : REPORT_COLORS.over, color: "#000" }}>
@@ -64,9 +77,12 @@ export default function ImccDesign() {
           : "The IMCC design is independent: nothing changes in the PMCC (not advisable: the PMCC loading then does not include the IMCCs)."}
       </p>
 
+      </div>
+
       {design && (
         <section>
-          <h3>Design: {design.imccs.length} IMCC{design.imccs.length === 1 ? "" : "s"}</h3>
+          <h3 style={{ display: view !== "c" || tab === "boards" ? "block" : "none" }}>Design: {design.imccs.length} IMCC{design.imccs.length === 1 ? "" : "s"}</h3>
+          <div style={vis("settings")}>
           <p style={{ fontSize: 13, margin: "2px 0" }}>
             Only working (W / w) loads are used. They fill an IMCC in list order up to {fmtInt(design.maxDesignA)} A of design current (working current x {assumptions.designMultiplier}) = the {design.maxIncomerA} A ACB at
             {" "}{fmtPct(design.acbMaxLoading * 100)} % maximum loading; then the next IMCC starts. Incomer 1 is at the beginning of the panel; Incomer 2 and the bus coupler are side by side at the other end, and all three have the same
@@ -86,6 +102,8 @@ export default function ImccDesign() {
             </span>
             <div style={{ fontSize: 12 }}>The largest design current per IMCC is the ACB size x its maximum loading = {fmtInt(design.maxDesignA)} A (adjustable: 50 to 100 %, default 90 %). The number of IMCCs follows.</div>
           </fieldset>
+          </div>
+          <div style={vis("boards")}>
           <p>
             <button type="button" disabled={design.imccs.length === 0} onClick={() => void download()}>Download Excel (all IMCCs)</button>{" "}
             <b>{design.imccs.length} IMCC{design.imccs.length === 1 ? "" : "s"}</b> will be calculated ({design.imccs.length * 2} PMCC incomer feeders{autoFeeders ? "" : ", not added: switch OFF"}).
@@ -99,7 +117,9 @@ export default function ImccDesign() {
           {design.imccs.map((i) => (
             <Board key={i.tag} imcc={i} state={states[i.tag] ?? NORMAL_STATE} setState={(st) => setStates((x) => ({ ...x, [i.tag]: st }))} />
           ))}
+          </div>
 
+          <div style={vis("feeders")}>
           <h3>PMCC outgoing feeders generated for the incomers</h3>
           <p style={{ fontSize: 13, margin: "2px 0" }}>
             Incomer 1 is working (W), Incomer 2 is standby (S): they are alternative sources. The transformer sizing counts only the working feeder (Incomer 1); the standby one is listed in the PMCC list
@@ -113,6 +133,7 @@ export default function ImccDesign() {
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       )}
     </div>

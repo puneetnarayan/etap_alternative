@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { REPORT_COLORS, bomItems, mccRows, type BomItem } from "@/core";
 import { useShell } from "../AppShell";
+import { Tabs } from "../chrome";
 import type { StoredLoadList } from "../loadListStore";
 
 const BORDER = `1px solid ${REPORT_COLORS.border}`;
@@ -15,7 +16,8 @@ type Status = { kind: "idle" } | { kind: "busy" } | { kind: "done"; name: string
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
 
 export default function BomPage() {
-  const { assumptions, basis, loadList: stored, pendingDownload, clearDownload } = useShell();
+  const { assumptions, basis, loadList: stored, pendingDownload, clearDownload, view } = useShell();
+  const [ctab, setCtab] = useState<"items" | "actions" | "notes">("items"); // view C: tabs
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
   const mcc = useMemo(() => (stored ? mccRows(stored.sheet, assumptions).rows : null), [stored, assumptions]);
@@ -61,6 +63,30 @@ export default function BomPage() {
   }
 
   const actions = items?.filter((i) => i.action).length ?? 0;
+  const table = (list: BomItem[], all: BomItem[]) => (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ borderCollapse: "collapse" }}>
+        <thead><tr>
+          <th style={th}>SL</th><th style={th}>Type</th><th style={th}>Breaker / rating</th><th style={th}>Class</th>
+          <th style={th}>Motor kW</th><th style={th}>Current used (A)</th><th style={th}>Calculated from kW (A)</th><th style={th}>Design current (A)</th><th style={th}>Quantity</th><th style={th}>Unit-BOM sheet(s)</th><th style={th}>Action</th>
+        </tr></thead>
+        <tbody>
+          {list.map((i) => (
+            <tr key={i.key}>
+              <td style={td}>{all.indexOf(i) + 1}</td><td style={{ ...td, ...left }}>{i.type}</td>
+              <td style={{ ...td, whiteSpace: "nowrap" }}>{i.breaker || "(review)"}</td><td style={td} />
+              <td style={td}>{i.kw ?? ""}</td>
+              <td style={td} title={currentOf(i)?.source}>{currentOf(i)?.usedA === undefined ? "" : Math.round(currentOf(i)!.usedA!)}</td>
+              <td style={td}>{currentOf(i)?.calculatedA === undefined ? "" : Math.round(currentOf(i)!.calculatedA!)}</td>
+              <td style={td}>{currentOf(i)?.designA === undefined ? "" : Math.round(currentOf(i)!.designA!)}</td><td style={td}>{i.count}</td>
+              <td style={{ ...td, ...left, minWidth: 260 }}>{i.noSheet ? "No BOM sheet required" : i.sheets.map((s) => s.trim()).join("; ") || "(none)"}</td>
+              <td style={{ ...td, ...left, minWidth: 320, fontSize: 13, ...(i.action ? { background: "#FF0000", color: "#fff", fontWeight: "bold" } : {}) }}>{i.action ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
   return (
     <div>
       <p>
@@ -82,35 +108,16 @@ export default function BomPage() {
             <b>{items.length}</b> unique items · {items.filter((i) => i.sheets.length).length} with a unit-BOM sheet ·{" "}
             <span style={{ background: actions ? "#FF0000" : "transparent", color: actions ? "#fff" : undefined, padding: "0 6px" }}>{actions} action items</span>
           </p>
-          <p style={{ fontSize: 14 }}>
+          {view === "c" && <Tabs tabs={[{ key: "items", label: `Items (${items.length})` }, { key: "actions", label: `Action items (${actions})` }, { key: "notes", label: "Notes" }]} value={ctab} onChange={setCtab} />}
+          {(view !== "c" || ctab === "notes") && <p style={{ fontSize: 14 }}>
             <b>Class</b> is empty on purpose: its logic will be given later (reminder). Red = action item, to be reviewed. A plain 6 or 10 A MPCB / MCB feeder needs no BOM sheet.
             The sheet layouts of the unit BOMs are not changed: only the rating text is set.
-          </p>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ borderCollapse: "collapse" }}>
-              <thead><tr>
-                <th style={th}>SL</th><th style={th}>Type</th><th style={th}>Breaker / rating</th><th style={th}>Class</th>
-                <th style={th}>Motor kW</th><th style={th}>Current used (A)</th><th style={th}>Calculated from kW (A)</th><th style={th}>Design current (A)</th><th style={th}>Quantity</th><th style={th}>Unit-BOM sheet(s)</th><th style={th}>Action</th>
-              </tr></thead>
-              <tbody>
-                {items.map((i, n) => (
-                  <tr key={i.key}>
-                    <td style={td}>{n + 1}</td><td style={{ ...td, ...left }}>{i.type}</td>
-                    <td style={{ ...td, whiteSpace: "nowrap" }}>{i.breaker || "(review)"}</td><td style={td} />
-                    <td style={td}>{i.kw ?? ""}</td>
-                    <td style={td} title={currentOf(i)?.source}>{currentOf(i)?.usedA === undefined ? "" : Math.round(currentOf(i)!.usedA!)}</td>
-                    <td style={td}>{currentOf(i)?.calculatedA === undefined ? "" : Math.round(currentOf(i)!.calculatedA!)}</td>
-                    <td style={td}>{currentOf(i)?.designA === undefined ? "" : Math.round(currentOf(i)!.designA!)}</td><td style={td}>{i.count}</td>
-                    <td style={{ ...td, ...left, minWidth: 260 }}>{i.noSheet ? "No BOM sheet required" : i.sheets.map((s) => s.trim()).join("; ") || "(none)"}</td>
-                    <td style={{ ...td, ...left, minWidth: 320, fontSize: 13, ...(i.action ? { background: "#FF0000", color: "#fff", fontWeight: "bold" } : {}) }}>{i.action ?? ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p style={{ fontSize: 14 }}>
+          </p>}
+          {view !== "c" || ctab === "items" ? table(items, items) : null}
+          {view === "c" && ctab === "actions" && (actions ? table(items.filter((i) => i.action), items) : <p>No action items.</p>)}
+          {(view !== "c" || ctab === "notes") && <p style={{ fontSize: 14 }}>
             Bus couplers are not in a load list; they follow the transformer sets and will be linked later. Selections are preliminary and need engineering approval.
-          </p>
+          </p>}
         </section>
       )}
     </div>
