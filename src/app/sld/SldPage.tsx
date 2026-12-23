@@ -34,6 +34,7 @@ export default function SldPage() {
   const [stored, setStored] = useState<{ opts: SizingOptions; voltages: number[] } | null>(null);
   const [voltage, setVoltage] = useState<number | null>(null);
   const [standbyOn, setStandbyOn] = useState(false);
+  const [fit, setFit] = useState(true);
   const [pdf, setPdf] = useState<{ kind: "idle" | "busy" | "done" | "error"; text?: string }>({ kind: "idle" });
   useEffect(() => { setStored(loadSizing()); }, []);
 
@@ -118,6 +119,9 @@ export default function SldPage() {
         <label title="Standby (S) feeders are always drawn but do not count in the sizing. ON: each standby replaces its working duty partner (the partner is off), and each section and set is re-checked.">
           <input type="checkbox" role="switch" checked={standbyOn} onChange={(e) => setStandbyOn(e.target.checked)} /> Standby feeders ON (replace their working partners; check only)
         </label>
+        <label title="ON: each drawing is scaled to fit the width and the height of the preview. OFF: actual size, scroll sideways.">
+          <input type="checkbox" role="switch" checked={fit} onChange={(e) => setFit(e.target.checked)} /> Fit drawing to the view
+        </label>
         <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy"}>Download PDF (one A3 page per set)</button>
         <button type="button" onClick={() => void makeSchedule("breaker")} disabled={pdf.kind === "busy"}>Download breaker and CT schedule (Excel)</button>
         <button type="button" onClick={() => void makeSchedule("load")} disabled={pdf.kind === "busy"}>Download motor and feeder schedule with load summary (Excel)</button>
@@ -135,6 +139,7 @@ export default function SldPage() {
       </p>
       {model.notes.length > 0 && <ul style={{ fontSize: 13 }}>{model.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
 
+      <style>{".sld-fit svg{display:block;width:100%;height:100%}"}</style>
       {model.sets.map((set) => {
         const { svg, width } = renderSetSvg(model, set, { standbyOn });
         const sched = feederSchedule(set);
@@ -149,9 +154,14 @@ export default function SldPage() {
               <button type="button" onClick={() => void exportSet(set.index, "svg")}>Download SVG</button>
               <button type="button" onClick={() => void exportSet(set.index, "png")}>Download PNG (2x)</button>
             </p>
-            <div style={{ overflowX: "auto", background: "#fff", border: BORDER }}>
-              <div style={{ minWidth: width }} dangerouslySetInnerHTML={{ __html: svg }} />
-            </div>
+            {fit ? (
+              // Scaled to the width and the height of the preview (the drawing keeps its proportions and is centred).
+              <div className="sld-fit" style={{ background: "#fff", border: BORDER, height: "calc(100vh - 150px)", minHeight: 320 }} dangerouslySetInnerHTML={{ __html: svg }} />
+            ) : (
+              <div style={{ overflowX: "auto", background: "#fff", border: BORDER }}>
+                <div style={{ minWidth: width }} dangerouslySetInnerHTML={{ __html: svg }} />
+              </div>
+            )}
             <details style={{ marginTop: 8 }}>
               <summary>Feeder schedule of this set ({sched.length} feeders)</summary>
               <div style={{ overflowX: "auto" }}>
