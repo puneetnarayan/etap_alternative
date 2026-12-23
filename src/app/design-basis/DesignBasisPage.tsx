@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ACB_RATINGS_A, ACB_THRESHOLD_A, CT_PRIMARIES_A, DEFAULT_DESIGN_BASIS, DEFAULT_MCC_ASSUMPTIONS, MCCB_RATINGS_A, REPORT_COLORS, sanitizeDesignBasis,
+  ACB_RATINGS_A, ACB_THRESHOLD_A, CT_PRIMARIES_A, DEFAULT_DESIGN_BASIS, DEFAULT_MCC_ASSUMPTIONS, MCCB_RATINGS_A, REPORT_COLORS, profinetUsablePorts, sanitizeDesignBasis,
   type DesignBasisSettings,
 } from "@/core";
 import { useShell } from "../AppShell";
@@ -122,12 +122,16 @@ export default function DesignBasisPage() {
         <Row label="EDO ACB ratings (A)" note="Fixed list; 800 A is built as 1000 A."><span>{ACB_RATINGS_A.join(", ")}</span></Row>
       </Table>
 
-      <Table title="Current transformers and spare runs">
+      <Table title="Current transformers, PROFINET switches and spare runs">
         <Row label="CT metering secondary (A)"><Num label="CT metering secondary" value={b.ct.meteringSecondaryA} min={1} max={5} onChange={(v) => set({ ct: { ...b.ct, meteringSecondaryA: v } })} /></Row>
         <Row label="CT protection secondary (A)"><Num label="CT protection secondary" value={b.ct.protectionSecondaryA} min={1} max={5} onChange={(v) => set({ ct: { ...b.ct, protectionSecondaryA: v } })} /></Row>
         <Row label="CT metering class"><Txt label="CT metering class" value={b.ct.meteringClass} onChange={(v) => set({ ct: { ...b.ct, meteringClass: v } })} /></Row>
         <Row label="CT protection class"><Txt label="CT protection class" value={b.ct.protectionClass} onChange={(v) => set({ ct: { ...b.ct, protectionClass: v } })} /></Row>
         <Row label="CT primaries (A)" note="Fixed list. The smallest primary not below the breaker rating is used; below 100 A the primary is 'to be defined'."><span>{CT_PRIMARIES_A.join(", ")}</span></Row>
+        <Row label="PROFINET switch: ports" note="One port per relay. Switches are counted per transformer set in the equipment workbook and BOQ."><Num label="Switch ports" value={b.profinetSwitch.ports} min={2} max={200} onChange={(v) => set({ profinetSwitch: { ...b.profinetSwitch, ports: Math.round(v) } })} /></Row>
+        <Row label="PROFINET switch: spare ports (%)"><Num label="Switch spare percent" value={b.profinetSwitch.sparePct} min={0} max={90} onChange={(v) => set({ profinetSwitch: { ...b.profinetSwitch, sparePct: v } })} /></Row>
+        <Row label="PROFINET switch: uplink ports" note="Reserved for the uplink to the PLC or other switches."><Num label="Switch uplink ports" value={b.profinetSwitch.uplinkPorts} min={0} max={20} onChange={(v) => set({ profinetSwitch: { ...b.profinetSwitch, uplinkPorts: Math.round(v) } })} /></Row>
+        <Row label="PROFINET switch: relay ports usable" note="Ports less the spare share (rounded down) less the uplink ports."><span>{profinetUsablePorts(b)}</span></Row>
         <Row label="Spare cable runs per outgoing" note="Provision in the outgoing panel, no cable connected (shown on the SLD)."><Num label="Spare runs" value={b.spareRuns} min={0} max={5} onChange={(v) => set({ spareRuns: Math.round(v) })} /></Row>
       </Table>
 
