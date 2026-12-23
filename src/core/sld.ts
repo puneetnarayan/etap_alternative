@@ -49,6 +49,8 @@ export interface SldFeeder {
   note?: string;
   /** Number of units counted in the loading (1 for a normal feeder; the counted number for a PMCC/IMCC block of one rating). */
   qty?: number;
+  /** For a block: number of PMCC/IMCC feeders listed (including the ones that carry no load in the sizing). */
+  listed?: number;
 }
 
 export interface SldSection {
@@ -142,7 +144,7 @@ function blocksOf(loads: SizedLoad[], b: DesignBasisSettings): SldFeeder[] {
     // The block's own breaker is not in the app: shown at the stated rating (next standard size).
     return {
       description: `PMCC/IMCC feeders ${amps} A`, type: "BLOCK" as const, standby: false, ratedAmps: amps, currentA: amps, designA: amps, kva: e.kva, standbyKva: 0,
-      breaker: selectBreaker(amps), note: `${e.n} listed, ${e.counted} counted`, qty: e.counted,
+      breaker: selectBreaker(amps), note: `${e.n} listed, ${e.counted} counted`, qty: e.counted, listed: e.n,
       protection: { ...protectionFor(undefined, undefined, selectBreaker(amps), b), ctRatio: undefined, ctPrimaryA: undefined, relay: "Feeder relay (current to PLC)" as const },
     };
   });

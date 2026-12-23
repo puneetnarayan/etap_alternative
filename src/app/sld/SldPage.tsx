@@ -66,15 +66,17 @@ export default function SldPage() {
     }
   }
 
-  async function makeSchedule(which: "breaker" | "load" = "breaker") {
+  async function makeSchedule(which: "breaker" | "load" | "equipment" = "breaker") {
     if (!model) return;
     setPdf({ kind: "busy" });
     try {
       const buf = which === "breaker"
         ? await (await import("@/core/breaker-ct-workbook")).breakerCtWorkbookBuffer(model, assumptions, { sourceName: loadList?.fileName })
-        : await (await import("@/core/load-schedule-workbook")).loadScheduleWorkbookBuffer(model, assumptions, { sourceName: loadList?.fileName });
+        : which === "load"
+          ? await (await import("@/core/load-schedule-workbook")).loadScheduleWorkbookBuffer(model, assumptions, { sourceName: loadList?.fileName })
+          : await (await import("@/core/equipment-workbook")).equipmentWorkbookBuffer(model, assumptions, { sourceName: loadList?.fileName });
       const base = (loadList?.fileName ?? "load_list").replace(/\.xlsx$/i, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "load_list";
-      const name = `${base}_${which === "breaker" ? "breaker_CT_schedule" : "motor_feeder_schedule"}_${V}V.xlsx`;
+      const name = `${base}_${which === "breaker" ? "breaker_CT_schedule" : which === "load" ? "motor_feeder_schedule" : "panel_equipment_BOQ"}_${V}V.xlsx`;
       downloadBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name);
       setPdf({ kind: "done", text: name });
     } catch (e) {
@@ -119,6 +121,7 @@ export default function SldPage() {
         <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy"}>Download PDF (one A3 page per set)</button>
         <button type="button" onClick={() => void makeSchedule("breaker")} disabled={pdf.kind === "busy"}>Download breaker and CT schedule (Excel)</button>
         <button type="button" onClick={() => void makeSchedule("load")} disabled={pdf.kind === "busy"}>Download motor and feeder schedule with load summary (Excel)</button>
+        <button type="button" onClick={() => void makeSchedule("equipment")} disabled={pdf.kind === "busy"}>Download panel schedule, equipment schedule and BOQ (Excel)</button>
       </p>
       <div aria-live="polite">
         {pdf.kind === "busy" && <p>Preparing the file…</p>}
