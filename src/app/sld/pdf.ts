@@ -30,7 +30,7 @@ export async function buildSldPdf(model: SldModel, meta: SldPdfMeta): Promise<Bl
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
       const head = [
-        `${model.voltageV} V system, 6.6 kV / ${(model.voltageV / 1000).toFixed(3)} kV, ${set.size} x ${model.ratingKva} kVA transformers in this set (${model.transformers} in total)`,
+        `${model.voltageV} V level (currents at ${model.secondaryV} V), 6.6 kV / ${(model.secondaryV / 1000).toFixed(3)} kV, ${set.size} x ${model.ratingKva} kVA transformers in this set (${model.transformers} in total)`,
         `Set load ${Math.round(set.kva).toLocaleString("en-US")} kVA of ${Math.round(set.capacityKva).toLocaleString("en-US")} kVA capacity${meta.standbyOn ? `; with standby ${Math.round(set.kvaWithStandby).toLocaleString("en-US")} kVA (${set.withinLimitWithStandby ? "within the limit" : "OVER the limit"})` : ""}`,
         `Source: ${meta.fileName || "load list"}`,
       ];
@@ -48,7 +48,7 @@ export async function buildSldPdf(model: SldModel, meta: SldPdfMeta): Promise<Bl
       await doc.svg(el, { x: boxX + (boxW - w) / 2, y: boxY, width: w, height: h });
       doc.setFontSize(8);
       doc.setTextColor(90, 100, 110);
-      doc.text("Preliminary - not for construction. Incomer and bus coupler ACB ratings, CT ratios shown are indicative (secondary 1 A); fault level and short-circuit ratings are not covered.", 14, PH - 11);
+      doc.text("Preliminary - not for construction. Currents at 415 V, indicative CT primaries (primary/1/1 A); cable sizes, fault level, LSIG settings, Icu and Ics are not covered.", 14, PH - 11);
       doc.text(`Sheet ${i + 1} of ${model.sets.length}`, PW - 14, PH - 11, { align: "right" });
       doc.setTextColor(0, 0, 0);
     }

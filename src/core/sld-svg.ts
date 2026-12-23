@@ -1,3 +1,4 @@
+import { DESIGN_BASIS } from "./design-basis";
 import { breakerLabel } from "./mcc-breaker";
 import type { SldFeeder, SldModel, SldSet } from "./sld";
 
@@ -16,7 +17,7 @@ const C = SLD_COLORS;
 const FONT = "Helvetica, Arial, sans-serif";
 export const SLD_COL = 96;
 const X0 = 270;
-const ROWH = 345;
+const ROWH = 410;
 const MARGIN_TOP = 24;
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -51,8 +52,13 @@ const cross = (cx: number, cy: number, h = 6) => line(cx - h, cy - h, cx + h, cy
 
 function breakerTexts(f: SldFeeder): [string, string] {
   if (f.breaker.kind === "REVIEW") return ["REVIEW", `${fmt(f.designA)} A req.`];
-  return [f.breaker.kind === "EDO ACB" ? "EDO ACB" : "MCCB", `${f.breaker.ratingA} A`];
+  if (f.type === "BLOCK") return [f.breaker.kind === "EDO ACB" ? "EDO ACB" : "MCCB", `${f.breaker.ratingA} A`];
+  const p = f.protection;
+  return [`${p.device === "EDO ACB" ? "ACB" : p.device} ${p.releaseCode} ${p.poles}P`, `${f.breaker.ratingA} A`];
 }
+
+/** CT label: primary / metering secondary / protection secondary. */
+const ctText = (primary: number | undefined) => (primary ? `CT ${primary}/${DESIGN_BASIS.ct.meteringSecondaryA}/${DESIGN_BASIS.ct.protectionSecondaryA}` : "CT: to be provided");
 
 export interface SldSvg { svg: string; width: number; height: number }
 
@@ -62,7 +68,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
   const maxDrops = Math.max(...set.sections.map((s) => s.feeders.length), 1);
   const busEnd = X0 + maxDrops * SLD_COL + 10;
   const width = busEnd + 300;
-  const height = set.sections.length * ROWH + 30;
+  const height = set.sections.length * ROWH + 30 + 56;
   let g = "";
 
   set.sections.forEach((sec, ri) => {
@@ -71,9 +77,9 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
     // Supply, transformer, incomer CT and ACB
     g += text(34, yb - 24, "6.6 kV", { size: 10.5, fill: C.muted }) + line(34, yb - 16, 34, yb) + line(34, yb, 82, yb);
     g += circle(96, yb, 15) + circle(116, yb, 15);
-    g += text(106, yb - 28, `${sec.name}  ${fmt(model.ratingKva)} kVA`, { bold: true, size: 11.5 }) + text(106, yb + 34, `6.6/${(model.voltageV / 1000).toFixed(3)} kV`, { size: 10.5, fill: C.muted });
+    g += text(106, yb - 28, `${sec.name}  ${fmt(model.ratingKva)} kVA`, { bold: true, size: 11.5 }) + text(106, yb + 34, `6.6/${(model.secondaryV / 1000).toFixed(3)} kV`, { size: 10.5, fill: C.muted });
     g += line(131, yb, 168, yb) + circle(178, yb, 7) + line(185, yb, 206, yb);
-    g += text(178, yb - 14, model.incomerCtA ? `CT ${model.incomerCtA}/1 A` : "CT: to be provided", { size: 10.5, fill: C.muted });
+    g += text(178, yb - 14, ctText(model.incomerCtA), { size: 10.5, fill: C.muted });
     g += rect(206, yb - 11, 22, 22, C.acb) + cross(217, yb);
     g += text(217, yb + 30, model.incomerAcbA ? `EDO ACB ${fmt(model.incomerAcbA)} A` : "ACB: to be provided", { bold: true, size: 11.5 });
     g += text(217, yb + 44, `Irated ${fmt(model.ratedCurrentA)} A`, { size: 10.5, fill: C.muted });
@@ -93,26 +99,50 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
       g += line(x, yb, x, yb + 28, 1.6, dash);
       g += rect(x - 8, yb + 28, 16, 18, f.breaker.kind === "EDO ACB" ? C.acb : f.breaker.kind === "REVIEW" ? C.review : C.mccb, dash);
       g += text(x + 12, yb + 38, k1, { size: 10.5, fill: C.muted, anchor: "start" }) + text(x + 12, yb + 50, k2, { bold: true, size: 11.5, anchor: "start" });
-      let ys = yb + 84;
-      if (f.ctPrimaryA) {
-        g += line(x, yb + 46, x, yb + 80, 1.6, dash) + circle(x, yb + 86, 6) + text(x + 11, yb + 90, `CT ${f.ctPrimaryA}/1`, { size: 10.5, fill: C.muted, anchor: "start" });
-        ys = yb + 112;
+      const block = f.type === "BLOCK";
+      const box = (cx: number, top: number, w: number, h: number, label: string, fill: string) =>
+        rect(cx - w / 2, top, w, h, fill, dash) + text(cx, top + h / 2 + 3.5, label, { size: 9, bold: true, fill: C.ink });
+      // spare run provision: a dashed leg beside the cable leg (no cable connected)
+      const leg = (y1: number, y2: number) => line(x, y1, x, y2, 1.6, dash) + line(x + 9, y1 + 3, x + 9, y2 - 3, 1, "3 3");
+      let y = yb + 46;
+      if (!block) {
+        // CT (metering and protection cores) and the relay it feeds
+        g += line(x, y, x, yb + 80, 1.6, dash) + circle(x, yb + 86, 6) + text(x + 11, yb + 90, ctText(f.ctPrimaryA), { size: 10.5, fill: C.muted, anchor: "start" });
+        g += line(x + 5, yb + 90, x + 14, yb + 98, 1, "2 2") + rect(x + 11, yb + 97, 28, 14, "#FFFFFF") + text(x + 25, yb + 107.5, "MPR", { size: 8.5, bold: true, fill: C.ink });
+        y = yb + 92;
       }
-      g += line(x, f.ctPrimaryA ? yb + 92 : yb + 46, x, ys + 4, 1.6, dash);
-      const cy = ys + 18;
-      if (f.type === "BLOCK") g += rect(x - 13, ys + 4, 26, 26, C.block, "3 2") + text(x, cy + 4, "F", { bold: true, fill: C.ink });
-      else if (f.type === "FEEDER") g += rect(x - 13, ys + 4, 26, 26, C.feeder, dash) + text(x, cy + 4, "F", { bold: true, fill: C.ink });
-      else g += circle(x, cy, 14, f.type === "VFD" ? C.vfd : C.dol, dash) + text(x, cy + 4, f.type === "VFD" ? "VFD" : "M", { bold: true, size: f.type === "VFD" ? 9 : 12, fill: C.ink });
-      let ty = cy + 30;
+      let cy: number;
+      if (block) {
+        g += line(x, y, x, yb + 84 + 4, 1.6, dash) + rect(x - 13, yb + 88, 26, 26, C.block, "3 2") + text(x, yb + 106, "F", { bold: true, fill: C.ink });
+        cy = yb + 101;
+      } else if (f.type === "FEEDER") {
+        g += leg(y, y + 36) + rect(x - 13, y + 36, 26, 26, C.feeder, dash) + text(x, y + 53, "F", { bold: true, fill: C.ink });
+        cy = y + 49;
+      } else if (f.type === "VFD") {
+        g += leg(y, y + 22) + box(x, y + 22, 34, 22, "VFD", C.vfd) + line(x, y + 44, x, y + 72, 1.6, dash);
+        g += circle(x, y + 86, 14, C.dol, dash) + text(x, y + 90, "M", { bold: true, size: 12, fill: C.ink });
+        cy = y + 86;
+      } else {
+        const st = f.starter ?? "DOL";
+        g += line(x, y, x, y + 10, 1.6, dash) + (st === "Star-delta" ? box(x, y + 10, 34, 16, "Y-D", C.mccb) : st === "Soft starter" ? box(x, y + 10, 26, 16, "SS", C.vfd) : box(x, y + 10, 22, 16, "KM", C.mccb));
+        g += leg(y + 26, y + 60) + circle(x, y + 74, 14, C.dol, dash) + text(x, y + 78, "M", { bold: true, size: 12, fill: C.ink });
+        cy = y + 74;
+      }
+      let ty = cy + (f.type === "FEEDER" || block ? 30 : 30);
+      if (f.tag) { g += text(x, ty, f.tag, { size: 10.5, bold: true }); ty += 12; }
       for (const l of wrap(f.description)) { g += text(x, ty, l); ty += 12; }
-      if (f.type === "BLOCK") {
+      if (block) {
         const [a, b] = (f.note ?? "").split(", ");
         g += text(x, ty + 2, a, { size: 10.5, fill: C.muted }) + text(x, ty + 14, b ?? "", { size: 10.5, fill: C.muted });
       } else {
-        g += text(x, ty + 2, `${f.ratedKw ? `${fmt(f.ratedKw)} kW - ` : ""}${fmt(f.currentA)} A`, { size: 10.5, fill: C.muted });
+        let yy = ty + 2;
+        g += text(x, yy, `${f.ratedKw ? `${fmt(f.ratedKw)} kW - ` : ""}${fmt(f.currentA)} A`, { size: 10.5, fill: C.muted }); yy += 12;
         const off = on && !f.standby && !!f.replacedBy;
-        g += text(x, ty + 14, f.standby ? (on ? `STANDBY ${fmt(f.standbyKva)} kVA` : "STANDBY (not counted)") : off ? "OFF: standby ON" : `${fmt(f.kva)} kVA`, { size: f.standby || off ? 9.5 : 10.5, fill: f.standby || off ? C.over : C.muted, bold: f.standby || off });
-        if (f.standby && f.replaces) g += text(x, ty + 26, "replaces", { size: 9, fill: C.muted }) + text(x, ty + 37, f.replaces.length > 17 ? `${f.replaces.slice(0, 16)}.` : f.replaces, { size: 9, fill: C.muted });
+        if (f.standby && !on) { g += text(x, yy, "STANDBY", { size: 9.5, fill: C.over, bold: true }) + text(x, yy + 11, "not counted", { size: 9.5, fill: C.over, bold: true }); yy += 23; }
+        else { g += text(x, yy, f.standby ? `STANDBY ${fmt(f.standbyKva)} kVA` : off ? "OFF: standby ON" : `${fmt(f.kva)} kVA`, { size: f.standby || off ? 9.5 : 10.5, fill: f.standby || off ? C.over : C.muted, bold: f.standby || off }); yy += 12; }
+        if (f.standby && f.replaces) { g += text(x, yy, "replaces", { size: 9, fill: C.muted }) + text(x, yy + 11, f.replaces.length > 17 ? `${f.replaces.slice(0, 16)}.` : f.replaces, { size: 9, fill: C.muted }); yy += 22; }
+        g += text(x, yy, f.type === "FEEDER" ? "3.5C Al XLPE" : "3C Al XLPE", { size: 8.5, fill: C.muted });
+        g += text(x, yy + 10, `+${DESIGN_BASIS.spareRuns} spare run`, { size: 8.5, fill: C.muted });
       }
     });
     // Bus coupler to the next section, on a riser at the right
@@ -125,22 +155,37 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
       if (ri > 0) g += `<circle cx="${xc}" cy="${ya}" r="4" fill="${C.line}"/>`;
       const ym = (ya + yb2) / 2;
       const bc = set.couplers[ri] ?? `BC${ri + 1}`;
-      g += circle(xc, ym - 30, 7) + text(xc + 14, ym - 26, model.couplerCtA ? `CT ${model.couplerCtA}/1 A` : "CT: to be provided", { size: 10.5, fill: C.muted, anchor: "start" });
+      g += circle(xc, ym - 30, 7) + text(xc + 14, ym - 26, ctText(model.couplerCtA), { size: 10.5, fill: C.muted, anchor: "start" });
       g += rect(xc - 11, ym - 11, 22, 22, C.coupler) + cross(xc, ym);
       g += text(xc + 16, ym + 4, `${bc}  ${model.couplerAcbA ? `EDO ACB ${fmt(model.couplerAcbA)} A` : "ACB: to be provided"}`, { bold: true, size: 11.5, anchor: "start" });
       g += text(xc + 16, ym + 18, "normally open", { size: 10.5, fill: C.muted, anchor: "start" });
     }
   });
 
+  const ly = height - 74;
+  const legend = [
+    "TM = thermal-magnetic release (motors: MPCB below 100 kW, MCCB 100 kW and above, 3P); LSIG = electronic release (feeders, VFD input and ACBs; LSIG settings, Icu and Ics: pending fault data).",
+    "CT primary/1/1 A = metering (class 0.5) / protection (class 5P20); MPR = motor protection relay (feeders: relay giving current to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.",
+    "Dashed line beside a cable leg = spare run provision in the outgoing panel (no cable connected). Cable sizes: to be sized.",
+  ];
+  legend.forEach((t, i) => { g += text(34, ly + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
   const label = `Single-line diagram of set ${set.index}: ${set.sections.length} transformers of ${fmt(model.ratingKva)} kVA feed ${set.sections.length} bus sections; each feeder shows breaker, CT ratio and description.`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(label)}"><rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>${g}</svg>`;
   return { svg, width, height };
 }
 
-/** One line per feeder for the schedule under the drawing: [section, description, type, kW, current A, design A, breaker, CT, group, note]. */
+/**
+ * One line per feeder for the schedule under the drawing: [section, tag, description, type, starter, kW, current A, design A,
+ * device and release, poles, breaker, CT ratio, relay, starting current, duty group, note].
+ */
 export function feederSchedule(set: SldSet): string[][] {
-  return set.sections.flatMap((sec) => sec.feeders.map((f) => [
-    sec.name, f.description + (f.standby ? " (standby)" : ""), f.type === "BLOCK" ? "Block" : f.type, f.ratedKw ? fmt(f.ratedKw) : "", fmt(f.currentA),
-    f.type === "BLOCK" ? "" : fmt(f.designA), breakerLabel(f.breaker), f.ctPrimaryA ? `${f.ctPrimaryA}/1 A` : "", f.group ?? "", f.note ?? "",
-  ]));
+  return set.sections.flatMap((sec) => sec.feeders.map((f) => {
+    const block = f.type === "BLOCK";
+    return [
+      sec.name, f.tag ?? "", f.description + (f.standby ? " (standby)" : ""), block ? "Block" : f.type, f.starter ?? "", f.ratedKw ? fmt(f.ratedKw) : "", fmt(f.currentA),
+      block ? "" : fmt(f.designA), block ? "" : `${f.protection.device} ${f.protection.release}`.trim(), block ? "" : `${f.protection.poles}P`, breakerLabel(f.breaker),
+      f.protection.ctRatio ? `${f.protection.ctRatio} A` : block ? "" : "to be defined", block ? "" : f.protection.relay,
+      f.starting ? `${fmt(f.starting.a)} A (${f.starting.multiple}x)` : "", f.group ?? "", [f.note, f.protection.note].filter(Boolean).join("; "),
+    ];
+  }));
 }

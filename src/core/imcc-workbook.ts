@@ -251,7 +251,7 @@ function buildNotes(ws: ExcelJS.Worksheet, set: ImccDesignSet, a: MccAssumptions
     ["Power factor, VFD", a.pfVfd, "Current of VFD motors given in kW."],
     ["Motor efficiency, DOL / RDOL / SS (provisional)", a.efficiency, "Applied to DOL, RDOL and SS motors given in kW only.", "0%"],
     ["Design current multiplier", a.designMultiplier, "Design current = working current x multiplier; the incomer limit applies to it."],
-    ["Voltage used in the current formula (V)", calcVolt, "433 V loads are calculated at the value set in the application (433 V by default)."],
+    ["Voltage used in the current formula (V)", calcVolt, "433 V loads are calculated at the value set in the application (415 V by default)."],
     ["LCE factor", LCE_FACTOR, "Reference workbook: LCE kVA = working kVA x 0.8. Meaning not confirmed (OPEN_ITEMS.md); reported only, never used for sizing."],
   ];
   rows.forEach(([k, v, u, fmt], i) => {

@@ -1,3 +1,4 @@
+import { DESIGN_BASIS } from "./design-basis";
 import { parseLoadSheet } from "./transformer-sizing";
 
 /**
@@ -14,7 +15,7 @@ export const MCCB_RATINGS_A = [6, 10, 16, 25, 32, 50, 63, 100, 125, 160, 200, 25
 /** A 630 A feeder may be an MCCB or an ACB, as the customer prefers. */
 export const MCCB_630_A = 630;
 /** Standard ACB ratings (A). A 630 to 800 A requirement is built as a 1000 A ACB (800 A sheets are kept for later). */
-export const ACB_RATINGS_A = [630, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000] as const;
+export const ACB_RATINGS_A = [630, 800, 1000, 1250, 1600, 2000, 2500, 3200, 3600, 4000] as const;
 /** Above the largest MCCB (400 A) a 630 A EDO ACB is the starting standard (400 to 630 A). A higher threshold can be set: the gap then needs engineering review. */
 export const ACB_THRESHOLD_A = 400;
 /** Standard CT primary currents (A), for indicative incomer CT ratios (secondary 1 A). */
@@ -94,12 +95,13 @@ export interface MccAssumptions {
   designMultiplier: number;
   /** Take a 630 A requirement as an MCCB instead of an ACB. */
   mccb630: boolean;
-  /** Voltage used in the current formula for the 433 V level (V). */
+  /** Voltage used in the current formula for the 433 V level (V): 415 V design voltage (design basis). */
   calcVoltage433: number;
 }
 
 export const DEFAULT_MCC_ASSUMPTIONS: MccAssumptions = {
-  pfGeneral: 0.7, pfDol: 0.7, pfVfd: 0.9, efficiency: 0.93, designMultiplier: 1.25, calcVoltage433: 433, mccb630: false,
+  pfGeneral: 0.7, pfDol: DESIGN_BASIS.motorPf, pfVfd: DESIGN_BASIS.vfdPf, efficiency: DESIGN_BASIS.motorEfficiency,
+  designMultiplier: DESIGN_BASIS.designMultiplier, calcVoltage433: DESIGN_BASIS.systemVoltageV, mccb630: false,
 };
 
 export interface CurrentInput {

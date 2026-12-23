@@ -11,9 +11,10 @@ import { imccWorkbookBuffer } from "../imcc-workbook";
 
 const SQ3 = Math.sqrt(3);
 // Hand formulas (docs/imcc.md): I = kW x 1000 / (sqrt3 x 433 x pf x eff), pf VFD 0.9, DOL 0.7 (eff 0.93), feeder 0.7.
-const iVfd = (kw: number) => (kw * 1000) / (SQ3 * 433 * 0.9);
-const iDol = (kw: number) => (kw * 1000) / (SQ3 * 433 * 0.7 * 0.93);
-const kvaOf = (a: number) => (SQ3 * 433 * a) / 1000;
+// 433 V loads are calculated at the 415 V design voltage (design basis)
+const iVfd = (kw: number) => (kw * 1000) / (SQ3 * 415 * 0.9);
+const iDol = (kw: number) => (kw * 1000) / (SQ3 * 415 * 0.85 * 0.94);
+const kvaOf = (a: number) => (SQ3 * 415 * a) / 1000;
 
 const L = (description: string, status: string, method: ImccLoad["method"], v: { kw?: number; a?: number; group?: string } = {}): ImccLoad => ({
   id: newId("load"), description, kw: v.kw, ratedA: v.a, status: normalizeStatus(status), statusText: status, method, group: v.group,
@@ -112,7 +113,7 @@ describe("status classification (W, w, S, Spare)", () => {
 });
 
 describe("currents follow the application's conventions; SS = soft starter; Feeder replaces PWR FDR", () => {
-  it("VFD 0.9, DOL 0.7 x 0.93, soft starter like DOL, hand-checked", () => {
+  it("VFD 0.9, DOL 0.85 x 0.94, soft starter like DOL, hand-checked", () => {
     expect(normalizeMethod("SS")).toBe("SS");
     expect(normalizeMethod("Soft starter")).toBe("SS");
     expect(loadResult(L("v", "W", "VFD", { kw: 55 }), 433).usedA).toBeCloseTo(iVfd(55), 9);
@@ -209,7 +210,7 @@ describe("the Automatic PMCC feeders switch: generated incomer feeders", () => {
     expect(rows.map((r) => [r.description, r.status, r.amps])).toEqual([["IMCC-01 Incomer 1", "W", 700], ["IMCC-01 Incomer 2", "S", 700]]);
     const on = sizeTransformers(parseLoadSheet(appendFeedersToSheet(base, rows) as never).rows, 433, opts);
     // only the working Incomer 1 feeder (700 A = 525 kVA) is counted; Incomer 2 (standby) is listed as excluded
-    expect(on.totalKva).toBeCloseTo(off.totalKva + kvaOf(700), 6);
+    expect(on.totalKva).toBeCloseTo(off.totalKva + (SQ3 * 433 * 700) / 1000, 6); // the transformer sizing stays at 433 V
     expect(on.loads.some((l) => l.description === "IMCC-01 Incomer 1")).toBe(true);
     expect(on.loads.some((l) => l.description === "IMCC-01 Incomer 2")).toBe(false);
     expect(on.issues.some((i) => i.severity === "excluded" && i.description === "IMCC-01 Incomer 2" && /Standby \(S\)/.test(i.message))).toBe(true);
