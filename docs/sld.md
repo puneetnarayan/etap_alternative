@@ -42,3 +42,7 @@ With the default 100 A the PMCC sample changes: a 90 kW motor on a 200 A breaker
 ## PROFINET switches in the BOQ
 
 User's rule: 24-port switches filled fully, spare ports = 15 % of the relays rounded up (the user's example: 60 relays + 9 spare = 69 ports, so 24 + 24 + 12 relays on 3 switches), one port per motor protection relay, counted per transformer set. Switches of a set = ROUNDUP((relays + ROUNDUP(relays x 15 %)) / 24); no uplink ports (not required, user) and the count is per transformer set (user). Standby feeders have relays and are counted. Shown in the equipment schedule (one line per set, a formula reading the Design assumptions cells B5:B6 and the relay lines, so changing the ports or spare % in Excel recalculates), the panel schedule (per-set table) and the BOQ. Settings are on the Design basis page (`profinetSparePorts`, `profinetSwitches` in `src/core/design-basis.ts`). Sample: set 1 has 22 relays + 4 spare = 26 ports (2 switches), set 2 has 16 + 3 = 19 (1 switch). Not counted: PROFINET cabling, the PLC and switch accessories. This replaces the first version (20 % spare rounded down, 2 uplink ports, 17 usable ports).
+
+## Preview fit
+
+The SLD page has the switch "Fit drawing to the view" (ON by default): each set drawing is scaled to the width and the height of the preview area (proportions kept, centred). OFF shows the actual size with a sideways scroll. This changes only the preview; the PDF, SVG and PNG exports are unchanged.
