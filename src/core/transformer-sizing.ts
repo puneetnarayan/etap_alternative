@@ -142,6 +142,9 @@ export interface RawLoadRow {
   statusText?: string;
   /** Optional duty/standby group: loads with the same group name are put on different transformer sections. */
   group?: string;
+  /** Optional equipment tag and starter-method text (SLD v2); not used by the sizing. */
+  tag?: string;
+  starter?: string;
   /** Set when a numeric cell could not be read (e.g. text in the Amps column). */
   badFields?: string[];
 }
@@ -1052,7 +1055,7 @@ export function parseLoadSheet(data: Cell[][]): ParsedSheet {
   const headerIdx = data.findIndex((r) => r.some((c) => !blank(c)));
   if (headerIdx < 0) return { rows: [], errors: ["The sheet is empty."] };
 
-  const cols: Partial<Record<"description" | "type" | "voltage" | "amps" | "kw" | "group" | "status", number>> = {};
+  const cols: Partial<Record<"description" | "type" | "voltage" | "amps" | "kw" | "group" | "status" | "tag" | "starter", number>> = {};
   data[headerIdx].forEach((h, i) => {
     const n = norm(h);
     if (!n) return;
@@ -1063,6 +1066,8 @@ export function parseLoadSheet(data: Cell[][]): ParsedSheet {
     else if (n.includes("kw")) cols.kw ??= i;
     else if (n.includes("group") || n.includes("pair")) cols.group ??= i;
     else if (n.includes("working") || n.includes("standby") || n.includes("duty") || n === "ws") cols.status ??= i;
+    else if (n.startsWith("tag") || n === "equipmenttag" || n === "feedertag") cols.tag ??= i;
+    else if (n.startsWith("starter") || n.includes("startingmethod") || n.includes("startmethod")) cols.starter ??= i;
   });
 
   const missing = (["description", "type", "amps", "kw", "voltage"] as const).filter((k) => cols[k] === undefined);
@@ -1097,6 +1102,8 @@ export function parseLoadSheet(data: Cell[][]): ParsedSheet {
       status: status.status,
       statusText: status.unrecognised,
       group: cols.group !== undefined && !blank(line[cols.group]) ? String(line[cols.group]).trim() : undefined,
+      tag: cols.tag !== undefined && !blank(line[cols.tag]) ? String(line[cols.tag]).trim() : undefined,
+      starter: cols.starter !== undefined && !blank(line[cols.starter]) ? String(line[cols.starter]).trim() : undefined,
       badFields: badFields.length ? badFields : undefined,
     });
   }

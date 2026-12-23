@@ -1,4 +1,6 @@
 import { ctPrimaryFor, currentFor, DEFAULT_MCC_ASSUMPTIONS, selectBreaker, type BreakerSelection, type MccAssumptions } from "./mcc-breaker";
+import { incomerRuleA, type StarterMethod } from "./design-basis";
+import { parseStarter, protectionFor, startingCurrentA, starterFor, type Protection } from "./protection";
 import {
   currentOf, displayCombos, setCapacityKva, sizeLoad, type ComboResult, type LoadType, type RawLoadRow, type Section, type SizedLoad,
   type SizingOptions, type SizingResult,
@@ -26,7 +28,15 @@ export interface SldFeeder {
   /** kVA of a standby feeder if it were running (for the standby check). */
   standbyKva: number;
   breaker: BreakerSelection;
-  /** CT primary (A), secondary 1 A: only where the breaker is an ACB. */
+  /** Equipment tag from the load list, when given. */
+  tag?: string;
+  /** Starter method of a motor (explicit column, else DOL; soft starter above 200 kW); none for a feeder. */
+  starter?: StarterMethod;
+  /** Device, release, poles, relay and CT (design basis). */
+  protection: Protection;
+  /** Starting current (A) and multiple of the full-load current; motors on DOL, star-delta or soft starter only. */
+  starting?: { a: number; multiple: number };
+  /** CT primary (A), secondaries 1 A / 1 A: from the breaker rating, 100 A and above. */
   ctPrimaryA?: number;
   group?: string;
   /** Standby only: the working feeder it replaces when ON (same duty group); undefined when it has no partner. */
@@ -65,17 +75,19 @@ export interface SldSet {
 }
 
 export interface SldOptions {
-  /** Incomer ACB rating (A), when the project rule is known. Blank until then. */
+  /** Incomer ACB rating (A); default from the design-basis rule by transformer rating, blank when the rule gives none. */
   incomerAcbA?: number;
-  /** Bus coupler ACB rating (A), when the project rule is known. Blank until then. */
+  /** Bus coupler ACB rating (A); same default as the incomer. */
   couplerAcbA?: number;
   mcc?: MccAssumptions;
 }
 
 export interface SldModel {
   voltageV: number;
+  /** Secondary voltage shown and used for the currents (V): 415 V design voltage for the 433 V level. */
+  secondaryV: number;
   ratingKva: number;
-  /** Transformer secondary rated current (A) at the calculation voltage. */
+  /** Transformer secondary rated current (A) at the secondary voltage. */
   ratedCurrentA: number;
   transformers: number;
   layout: number[];
@@ -94,12 +106,17 @@ export interface SldModel {
 
 const key = (g?: string) => (g ?? "").trim().toLowerCase();
 
-function feederOf(l: SizedLoad, mcc: MccAssumptions): SldFeeder {
+function feederOf(l: SizedLoad, mcc: MccAssumptions, raw: RawLoadRow | undefined, notes: string[]): SldFeeder {
   const c = currentFor({ type: l.type, kw: l.ratedKw, voltageV: l.voltageV, ratedA: l.amps }, mcc);
   const breaker = selectBreaker(c.designA, { mccb630: mcc.mccb630 });
+  const explicit = parseStarter(raw?.starter);
+  if (raw?.starter && !explicit) notes.push(`${l.description}: starter method "${raw.starter}" not recognised, default used`);
+  const starter = starterFor(l.type, l.ratedKw, explicit);
+  const protection = protectionFor(starter, l.ratedKw, breaker);
   return {
     description: l.description, type: l.type, standby: false, ratedKw: l.ratedKw, currentA: c.usedA ?? 0, designA: c.designA ?? 0,
-    kva: l.kva, standbyKva: 0, breaker, ctPrimaryA: breaker.kind === "EDO ACB" ? ctPrimaryFor(breaker.ratingA) : undefined, group: l.group,
+    kva: l.kva, standbyKva: 0, breaker, tag: raw?.tag, starter, protection, starting: startingCurrentA(starter, c.usedA ?? 0),
+    ctPrimaryA: protection.ctPrimaryA, group: l.group,
   };
 }
 
@@ -117,6 +134,7 @@ function blocksOf(loads: SizedLoad[]): SldFeeder[] {
     return {
       description: `PMCC/IMCC feeders ${amps} A`, type: "BLOCK" as const, standby: false, currentA: amps, designA: amps, kva: 0, standbyKva: 0,
       breaker: selectBreaker(amps), note: `${e.n} listed, ${e.counted} counted`,
+      protection: { ...protectionFor(undefined, undefined, selectBreaker(amps)), ctRatio: undefined, ctPrimaryA: undefined, relay: "Feeder relay (current to PLC)" as const },
     };
   });
 }
@@ -135,6 +153,9 @@ export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts
   if (!combo) return null;
   const R = combo.chosen.ratingKva;
   const V = result.selectedVoltageV;
+  const secondaryV = Math.round(V) === 433 ? mcc.calcVoltage433 : V;
+  const rawByRow = new Map(rows.map((r) => [r.rowNumber, r]));
+  const notes: string[] = [];
 
   const sets: SldSet[] = combo.sets.map((s) => ({
     index: s.index, size: s.size, kva: s.kva, capacityKva: s.capacityKva, kvaWithStandby: s.kva, withinLimitWithStandby: true,
@@ -142,20 +163,19 @@ export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts
     sections: s.sections.map((sec: Section): SldSection => ({
       name: sec.name, kva: sec.kva, loadingPct: sec.loadingPct, withinLimit: sec.withinNormalLimit, standbyKva: 0, offKva: 0, kvaWithStandby: sec.kva,
       loadingPctWithStandby: sec.loadingPct, withinLimitWithStandby: sec.withinNormalLimit,
-      feeders: [...sec.loads.filter((l) => l.source !== "mcc").map((l) => feederOf(l, mcc))],
+      feeders: [...sec.loads.filter((l) => l.source !== "mcc").map((l) => feederOf(l, mcc, rawByRow.get(l.rowNumber), notes))],
     })),
   }));
   const all = sets.flatMap((s) => s.sections.map((sec) => ({ set: s, sec })));
 
   // Standby rows at this voltage, sized as if they were working (never in the sizing itself).
-  const notes: string[] = [];
   let standbyCount = 0;
   const standby = rows.filter((r) => r.status === "S" && (r.voltageV === undefined || Math.abs(r.voltageV - V) / V <= 0.01));
   const holders = (g: string) => new Set(all.filter(({ sec }) => sec.feeders.some((f) => key(f.group) === g)).map(({ sec }) => sec.name));
   for (const r of standby) {
     const sized = sizeLoad({ ...r, status: "W" }, V, opts);
     if (!("load" in sized)) { notes.push(`${r.description || `Row ${r.rowNumber}`}: not drawn (${sized.issue.message})`); continue; }
-    const f = feederOf(sized.load, mcc);
+    const f = feederOf(sized.load, mcc, r, notes);
     const g = key(r.group);
     const avoid = g ? holders(g) : new Set<string>();
     // Home set: the set of the working duty partner, when there is one.
@@ -187,10 +207,13 @@ export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts
     s.sections.forEach((sec, i) => { sec.feeders.push(...blocksOf(combo.sets[s.index - 1].sections[i].loads)); });
   }
 
+  // Incomer and bus coupler: the user's rule by transformer rating (2000 kVA: 3200 A, 2500 kVA: 3600 A) unless given; blank otherwise.
+  const incomerAcbA = sld.incomerAcbA ?? incomerRuleA(R, V);
+  const couplerAcbA = sld.couplerAcbA ?? incomerRuleA(R, V);
   return {
-    voltageV: V, ratingKva: R, ratedCurrentA: currentOf(R, opts.calculationVoltageV[V] ?? V), transformers: combo.count, layout: combo.layout,
+    voltageV: V, secondaryV, ratingKva: R, ratedCurrentA: currentOf(R, secondaryV), transformers: combo.count, layout: combo.layout,
     fits: combo.fits, normalLimit: opts.normalLimit, contingencyLimit: opts.contingencyLimit,
-    incomerAcbA: sld.incomerAcbA, incomerCtA: ctPrimaryFor(sld.incomerAcbA), couplerAcbA: sld.couplerAcbA, couplerCtA: ctPrimaryFor(sld.couplerAcbA),
+    incomerAcbA, incomerCtA: ctPrimaryFor(incomerAcbA), couplerAcbA, couplerCtA: ctPrimaryFor(couplerAcbA),
     sets, standbyCount, notes,
   };
 }

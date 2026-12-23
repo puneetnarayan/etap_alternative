@@ -14,7 +14,7 @@ const th = { padding: "2px 6px", border: BORDER, background: REPORT_COLORS.heade
 const td = { padding: "2px 6px", border: BORDER, textAlign: "center" as const };
 const BAD = "#b3261e";
 const FALLBACK: SizingOptions = { ...DEFAULT_OPTIONS, ratingsKva: [2000], mccFeeders: STANDARD_MCC_FEEDERS };
-const HEAD = ["Section", "Feeder", "Type", "kW", "Current (A)", "Design x1.25 (A)", "Breaker", "CT (indicative)", "Duty group", "Note"];
+const HEAD = ["Section", "Tag", "Feeder", "Type", "Starter", "kW", "Current (A)", "Design x1.25 (A)", "Device / release", "Poles", "Breaker", "CT (primary/1/1)", "Relay", "Starting current", "Duty group", "Note"];
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -91,8 +91,8 @@ export default function SldPage() {
         {pdf.kind === "error" && <p role="alert" style={{ color: BAD }}>{pdf.text}</p>}
       </div>
       <p style={{ fontSize: 13 }}>
-        {model.transformers} x {fmtInt(model.ratingKva)} kVA = {model.layout.length} set{model.layout.length > 1 ? "s" : ""} of {[...new Set(model.layout)].join(" / ")}. Incomer ACB and bus coupler ACB ratings: <b>to be provided</b> (shown blank; CT ratios appear once they are given).
-        CT secondary 1 A. Feeder breakers follow the MCC rules (design current = current x {assumptions.designMultiplier}). {!model.fits && <b style={{ color: BAD }}>This combination does not fit within the limits (see the Transformer sizing page).</b>}
+        {model.transformers} x {fmtInt(model.ratingKva)} kVA = {model.layout.length} set{model.layout.length > 1 ? "s" : ""} of {[...new Set(model.layout)].join(" / ")}. Incomer and bus coupler ACB: {model.incomerAcbA ? <b>{fmtInt(model.incomerAcbA)} A (rule by transformer rating)</b> : <b>to be provided</b>} .
+        Currents at {model.secondaryV} V (motors eta {assumptions.efficiency}, pf {assumptions.pfDol}). CT: primary/1/1 A, metering class 0.5, protection class 5P20. Feeder breakers follow the MCC rules (design current = current x {assumptions.designMultiplier}). {!model.fits && <b style={{ color: BAD }}>This combination does not fit within the limits (see the Transformer sizing page).</b>}
         {model.standbyCount > 0 ? ` ${model.standbyCount} standby feeder${model.standbyCount > 1 ? "s are" : " is"} drawn on a different section from the working duty partner; they carry no load in the sizing.` : ""}
       </p>
       {model.notes.length > 0 && <ul style={{ fontSize: 13 }}>{model.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}

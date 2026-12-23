@@ -70,9 +70,9 @@ const COLS: Col[] = [
   { key: "volt", header: "Voltage read (V)", kind: "input", width: 10, format: "#,##0" },
   { key: "kw", header: "kW read", kind: "input", width: 9, format: "#,##0" },
   { key: "rated", header: "Estimated / entered load current (A)", kind: "input", width: 14, format: "#,##0", comment: "Amps rating from the load list. If present and valid it is used in preference to a current calculated from kW." },
-  { key: "calcV", header: "Calculation voltage (V)", kind: "calc", width: 12, format: "#,##0", comment: "Line voltage used in the formula. The 433 V level is calculated at the value on the Notes sheet (433 V by default)." },
-  { key: "pf", header: "Power factor used", kind: "calc", width: 9, format: "0.00", comment: "General feeder 0.7, DOL 0.7, VFD 0.9 (Notes sheet)." },
-  { key: "eff", header: "Motor efficiency used (provisional)", kind: "calc", width: 12, format: "0%", comment: "Applied to DOL motors given in kW only (kW taken as motor output). Provisional default 93% (Notes sheet). Overwrite with the real value. Blank for other loads." },
+  { key: "calcV", header: "Calculation voltage (V)", kind: "calc", width: 12, format: "#,##0", comment: "Line voltage used in the formula. The 433 V level is calculated at the value on the Notes sheet (415 V by default)." },
+  { key: "pf", header: "Power factor used", kind: "calc", width: 9, format: "0.00", comment: "General feeder 0.7, DOL motors 0.85, VFD 0.9 (Notes sheet)." },
+  { key: "eff", header: "Motor efficiency used (provisional)", kind: "calc", width: 12, format: "0%", comment: "Applied to DOL motors given in kW only (kW taken as motor output). Default 94% (design basis; Notes sheet). Overwrite with the real value. Blank for other loads." },
   { key: "calcI", header: "Calculated Current (A) – specified PF", kind: "calc", width: 14, format: "#,##0", comment: "I = kW x 1000 / (sqrt(3) x V x PF), divided also by efficiency for DOL motors. Blank when kW, voltage or (DOL) efficiency is missing." },
   { key: "usedI", header: "Current used (A)", kind: "calc", width: 11, format: "#,##0", comment: "Entered current when valid, otherwise the calculated current." },
   { key: "src", header: "Current source", kind: "calc", width: 15 },
@@ -175,7 +175,7 @@ export function buildMccWorkbook(
     const desc = descCol >= 0 ? `${letter(descCol + 1)}${r}` : '""';
     const calcVResult = res.usedA === undefined && !(row.voltageV && row.voltageV > 0) ? "" : row.voltageV !== undefined ? (Math.round(row.voltageV) === 433 ? assumptions.calcVoltage433 : row.voltageV) : "";
     const ctLadder = CT_PRIMARIES_A.reduceRight<string>((acc, p) => `IF(${f("incRating")}<=${p},"${p}/1 A",${acc})`, '""');
-    const ratingLadder = [...MCCB_RATINGS_A, 630, 1000, 1250, 1600, 2000, 2500, 3200].reduceRight<string>((acc, p) => `IF(${f("design")}<=${p},${p},${acc})`, "4000");
+    const ratingLadder = [...MCCB_RATINGS_A, 630, 1000, 1250, 1600, 2000, 2500, 3200, 3600].reduceRight<string>((acc, p) => `IF(${f("design")}<=${p},${p},${acc})`, "4000");
 
     const noteParts =
       `IF(NOT(ISNUMBER(${f("usedI")})),"Missing input: give a rated current, or kW and voltage. ","")` +
@@ -279,7 +279,7 @@ function buildNotes(ws: ExcelJS.Worksheet, a: MccAssumptions) {
     ["Power factor, general feeder", a.pfGeneral, "Feeders and any load that is not DOL or VFD.", "0.00"],
     ["Power factor, DOL feeder / motor", a.pfDol, "DOL motors.", "0.00"],
     ["Power factor, VFD feeder", a.pfVfd, "VFD feeders. Actual VFD input current must be verified with the manufacturer's data.", "0.00"],
-    ["Motor efficiency (provisional)", a.efficiency, "DOL motors given in kW (kW taken as motor output). Provisional 93%: not a confirmed value. Overwrite per row in the Load list if known.", "0%"],
+    ["Motor efficiency (provisional)", a.efficiency, "DOL motors given in kW (kW taken as motor output). Design-basis value 94%: not manufacturer data. Overwrite per row in the Load list if known.", "0%"],
     ["Design current multiplier", a.designMultiplier, "Design Current = Current used x multiplier. Screening factor only.", "0.00"],
     ["Calculation voltage for the 433 V level (V)", a.calcVoltage433, "Line voltage used in the current formula for 433 V loads (other voltages are used as given).", "#,##0"],
     ["ACB threshold (A)", ACB_THRESHOLD_A, "Design current at or above this: 630 A EDO ACB (or larger ACB). Between 400 A and this value (only if the threshold is raised above 400 A): engineering review.", "#,##0"],
@@ -305,11 +305,11 @@ function buildNotes(ws: ExcelJS.Worksheet, a: MccAssumptions) {
       "Design Current = Current used x multiplier (1.25 above). Cable Design Current is taken equal to the Design Current.",
       "Overload relay setting (indicative): DOL motors only, at the current used. VFD overload protection is set in the drive.",
     ]],
-    ["Power factors", ["General feeder 0.7, DOL 0.7, VFD 0.9. For VFDs the specified PF of 0.9 is used as requested, but actual VFD input current should be checked against the manufacturer's data."]],
+    ["Power factors", ["General feeder 0.7, DOL motors 0.85 (design basis), VFD 0.9. For VFDs the specified PF of 0.9 is used as requested, but actual VFD input current should be checked against the manufacturer's data."]],
     ["Breaker ratings", [
       "MCCB / MPCB / MCB ratings (the BOM list plus 32 and 63 A): 6, 10, 16, 25, 32, 50, 63, 100, 125, 160, 200, 250 and 400 A. A 630 A feeder may be an MCCB or an EDO ACB as the customer prefers (setting above). The device class per rating is to be defined later.",
-      "Standard ACB ratings: 630, 800, 1000, 1250, 1600, 2000, 2500, 3200 and 4000 A. A 630 to 800 A requirement is built as a 1000 A ACB; the 800 A sheets are kept for later use.",
-      "Design current up to 400 A: next MCCB rating in the list. Above 400 A: 630 A EDO ACB up to 630 A, then the next standard ACB (1000 / 1250 / 1600 / 2000 / 2500 / 3200 / 4000 A) flagged for engineering verification. Above 4000 A: engineering review.",
+      "Standard ACB ratings: 630, 800, 1000, 1250, 1600, 2000, 2500, 3200, 3600 and 4000 A. A 630 to 800 A requirement is built as a 1000 A ACB; the 800 A sheets are kept for later use.",
+      "Design current up to 400 A: next MCCB rating in the list. Above 400 A: 630 A EDO ACB up to 630 A, then the next standard ACB (1000 / 1250 / 1600 / 2000 / 2500 / 3200 / 3600 / 4000 A) flagged for engineering verification. Above 4000 A: engineering review.",
       "Between 400 A and 630 A a 630 A EDO ACB is selected (the former 400 to 500 A gap is closed on the user's instruction). 'Engineering review required' appears only when the threshold on the Notes sheet is raised above 400 A, or the current is above 4000 A; an undersized 400 A MCCB is never chosen silently.",
       "A load that exceeds the selected breaker is never capped silently; it is flagged.",
     ]],

@@ -43,7 +43,7 @@ So Incomer 1, Incomer 2 and the bus coupler each carry the **whole IMCC** and ha
 ## Design script (`designImccs`)
 
 1. Only **working (W / w)** loads are used for the design. `S` (standby) and `Spare` (shown as `SP`) are never counted. Any other status is flagged and the row is not counted or placed.
-2. Current per load: the application's `currentFor` (pf DOL 0.7, VFD 0.9, feeder 0.7; DOL efficiency 0.93; 433 V loads at 433 V); entered amps beat kW. kVA = √3 x V x I / 1000. **SS = soft starter** (calculated like DOL, confirmed). The type **Feeder** replaces the old "PWR FDR" (an old "PWR FDR" is read as Feeder).
+2. Current per load: the application's `currentFor` (pf DOL 0.85, VFD 0.9, feeder 0.7; DOL efficiency 0.94; 433 V loads at 415 V, from the shared design basis); entered amps beat kW. kVA = √3 x V x I / 1000. **SS = soft starter** (calculated like DOL, confirmed). The type **Feeder** replaces the old "PWR FDR" (an old "PWR FDR" is read as Feeder).
 3. **The incomer ACB is chosen on the page by radio buttons: 630, 800, 1000 (default) or 1250 A.** All three devices (Incomer 1, Incomer 2, bus coupler) are this ACB.
 4. **ACB maximum loading: 90 % by default, adjustable in a field (50 to 100 %).** One IMCC takes at most ACB size x maximum loading of design current (design = working current x 1.25), e.g. 1000 A x 90 % = 900 A.
 5. Working loads are taken **in list order** and fill an IMCC; when the next load would exceed the limit, the next IMCC starts. The number of IMCCs follows from the loads. A single load above the limit is flagged and placed alone.

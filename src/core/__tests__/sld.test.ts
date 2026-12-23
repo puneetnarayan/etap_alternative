@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OPTIONS, buildSld, feederSchedule, renderSetSvg, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
+import { DEFAULT_OPTIONS, parseLoadSheet, parseStarter, buildSld, ctPrimaryFor, feederSchedule, incomerRuleA, renderSetSvg, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
 
 const SQ3 = Math.sqrt(3);
 const row = (o: Partial<RawLoadRow>): RawLoadRow => ({ rowNumber: 2, description: "x", type: "", voltageV: 433, status: "W", ...o });
@@ -15,36 +15,64 @@ const rows = (standbyKw = 100): RawLoadRow[] => [
 const model = (r = rows(), s = {}) => buildSld(sizeTransformers(r, 433, opts), r, opts, s)!;
 
 describe("SLD model (hand-calculated)", () => {
-  it("uses the sizing result unchanged: 3 transformers of 2000 kVA, rated current 2000 kVA / (sqrt(3) x 433 V)", () => {
+  it("uses the sizing result unchanged: 3 transformers of 2000 kVA, rated current 2000 kVA / (sqrt(3) x 415 V)", () => {
     const m = model();
     expect(m.transformers).toBe(3);
     expect(m.sets).toHaveLength(1);
     expect(m.sets[0].sections.map((s) => s.name)).toEqual(["T1", "T2", "T3"]);
-    expect(m.ratedCurrentA).toBeCloseTo((2000 * 1000) / (SQ3 * 433), 6); // 2666.9 A
+    expect(m.secondaryV).toBe(415); // the 433 V level is shown and calculated at the 415 V design voltage
+    expect(m.ratedCurrentA).toBeCloseTo((2000 * 1000) / (SQ3 * 415), 6); // 2782.6 A
     // working kVA: 100/0.665 + 100/0.855 + sqrt(3) x 433 x 400 / 1000
     expect(m.sets[0].kva).toBeCloseTo(100 / 0.665 + 100 / 0.855 + (SQ3 * 433 * 400) / 1000, 6);
   });
 
-  it("feeder breakers follow the MCC rules: design = current x 1.25", () => {
+  it("feeder breakers and protection follow the design basis: 415 V, pf 0.85, eta 0.94, design = current x 1.25", () => {
     const f = model().sets[0].sections.flatMap((s) => s.feeders);
     const pump = f.find((x) => x.description === "Pump A")!;
-    expect(pump.currentA).toBeCloseTo(100000 / (SQ3 * 433 * 0.7 * 0.93), 6); // 204.8 A
-    expect(pump.breaker.ratingA).toBe(400); // design 256 A -> next MCCB above 250 A
-    expect(f.find((x) => x.description === "Fans & Blowers")!.breaker.ratingA).toBe(200); // 148.2 x 1.25 = 185 A
-    const panel = f.find((x) => x.description === "Panel")!; // 400 x 1.25 = 500 A -> 630 A EDO ACB, CT 750/1 A
-    expect(panel.breaker.kind).toBe("EDO ACB");
-    expect(panel.breaker.ratingA).toBe(630);
+    expect(pump.currentA).toBeCloseTo(100000 / (SQ3 * 415 * 0.85 * 0.94), 6); // 174.1 A
+    expect(pump.breaker.ratingA).toBe(250); // design 217.7 A -> 250 A MCCB
+    expect(pump.starter).toBe("DOL");
+    expect(pump.protection).toMatchObject({ device: "MCCB", release: "Thermal-magnetic", poles: 3, ctRatio: "250/1/1" }); // 100 kW: thermal-magnetic MCCB, 3P
+    expect(pump.starting!.a).toBeCloseTo(174.12 * 6, 1); // DOL 6 x
+    const vfd = f.find((x) => x.description === "Fans & Blowers")!; // 100000 / (sqrt(3) x 415 x 0.9) = 154.6 A, design 193.2 A
+    expect(vfd.breaker.ratingA).toBe(200);
+    expect(vfd.protection).toMatchObject({ device: "MCCB", release: "Electronic LSIG", poles: 4, ctRatio: "200/1/1" });
+    expect(vfd.starting).toBeUndefined();
+    const panel = f.find((x) => x.description === "Panel")!; // 400 x 1.25 = 500 A -> 630 A EDO ACB, CT 750
+    expect(panel.breaker).toMatchObject({ kind: "EDO ACB", ratingA: 630 });
+    expect(panel.protection).toMatchObject({ device: "EDO ACB", release: "Electronic LSIG", poles: 4, ctRatio: "750/1/1" });
+    expect(panel.starter).toBeUndefined();
     expect(panel.ctPrimaryA).toBe(750);
-    expect(pump.ctPrimaryA).toBeUndefined();
   });
 
-  it("incomer and coupler ratings stay blank until given; given, they get a CT with a 1 A secondary", () => {
-    const blank = model();
-    expect(blank.incomerAcbA).toBeUndefined();
-    expect(blank.incomerCtA).toBeUndefined();
-    const given = model(rows(), { incomerAcbA: 3200, couplerAcbA: 3200 });
-    expect(given.incomerCtA).toBe(3200);
-    expect(given.couplerCtA).toBe(3200);
+  it("incomer and coupler ACB by the rule (2000 kVA 3200 A, 2500 kVA 3600 A, none at 690 V); CT from the standard primaries", () => {
+    const m = model();
+    expect([m.incomerAcbA, m.couplerAcbA, m.incomerCtA]).toEqual([3200, 3200, 3200]);
+    expect(incomerRuleA(2500, 433)).toBe(3600);
+    expect(ctPrimaryFor(3600)).toBe(4000); // 3600 A is not a standard CT primary in the list: next one is used
+    expect(incomerRuleA(4000, 690)).toBeUndefined();
+    expect(incomerRuleA(1600, 433)).toBeUndefined();
+    expect(model(rows(), { incomerAcbA: 4000 }).incomerAcbA).toBe(4000); // an explicit rating wins
+  });
+
+  it("starter method: a column wins; above 200 kW a DOL motor is a soft starter; under 100 kW is an MPCB; soft starter 1.5 x, star-delta 2.5 x", () => {
+    const r = [
+      row({ rowNumber: 2, description: "Small", type: "DOL", kw: 30, tag: "M-1" }),
+      row({ rowNumber: 3, description: "Big", type: "DOL", kw: 250 }),
+      row({ rowNumber: 4, description: "SD", type: "DOL", kw: 110, starter: "Star delta" }),
+    ];
+    const f = model(r).sets.flatMap((s) => s.sections.flatMap((x) => x.feeders));
+    const small = f.find((x) => x.description === "Small")!;
+    expect(small.tag).toBe("M-1");
+    expect(small.protection).toMatchObject({ device: "MPCB", release: "Thermal-magnetic", poles: 3 });
+    const big = f.find((x) => x.description === "Big")!; // 250 kW: 250000 / 574.32 = 435.3 A, design 544 A -> 630 A EDO ACB with LSIG, 3P (motor)
+    expect(big.starter).toBe("Soft starter");
+    expect(big.starting!.multiple).toBe(1.5);
+    expect(big.protection).toMatchObject({ device: "EDO ACB", release: "Electronic LSIG", poles: 3 });
+    const sd = f.find((x) => x.description === "SD")!;
+    expect(sd.starter).toBe("Star-delta");
+    expect(sd.starting!.multiple).toBe(2.5);
+    expect(sd.protection.device).toBe("MCCB"); // 110 kW: 191.5 A, design 239 A -> 250 A MCCB thermal-magnetic
   });
 
   it("a standby feeder is drawn on a different section from its working partner, and is not in the sizing", () => {
@@ -94,13 +122,22 @@ describe("SLD model (hand-calculated)", () => {
   });
 });
 
+describe("load list columns for SLD v2", () => {
+  it("reads optional Tag and Starter method columns; unknown starter text is ignored", () => {
+    const p = parseLoadSheet([["Description", "Type", "Amps rating (A)", "kW rating (kW)", "Voltage level (V)", "Tag no.", "Starter method"], ["Pump", "DOL", null, 110, 433, "P-101", "Y-D"]]);
+    expect(p.errors).toEqual([]);
+    expect(p.rows[0]).toMatchObject({ tag: "P-101", starter: "Y-D", voltageV: 433 });
+    expect(["DOL", "Star delta", "Y-D", "Soft starter", "SS", "VFD", "xyz", ""].map(parseStarter)).toEqual(["DOL", "Star-delta", "Star-delta", "Soft starter", "Soft starter", "VFD", undefined, undefined]);
+  });
+});
+
 describe("SLD drawing", () => {
   it("shows what is known and says what is not: 'to be provided' for incomer and coupler ACBs, standby not counted", () => {
-    const m = model();
+    const m = { ...model(), incomerAcbA: undefined, incomerCtA: undefined, couplerAcbA: undefined, couplerCtA: undefined };
     const { svg } = renderSetSvg(m, m.sets[0]);
     expect(svg).toContain("ACB: to be provided");
     expect(svg).toContain("CT: to be provided");
-    expect(svg).toContain("STANDBY (not counted)");
+    expect(svg).toContain("not counted");
     expect(svg).toContain("Fans &amp;");
     expect(svg).not.toMatch(/undefined|NaN/);
   });
@@ -108,7 +145,12 @@ describe("SLD drawing", () => {
     const m = model(rows(1000), { incomerAcbA: 3200, couplerAcbA: 3200 });
     const { svg } = renderSetSvg(m, m.sets[0], { standbyOn: true });
     expect(svg).toContain("EDO ACB 3,200 A");
-    expect(svg).toContain("CT 3200/1 A");
+    expect(svg).toContain("CT 3200/1/1");
+    expect(svg).toContain("6.6/0.415 kV");
+    expect(svg).toContain("MCCB TM 3P");
+    expect(svg).toContain("MCCB LSIG 4P");
+    expect(svg).toContain(">MPR<");
+    expect(svg).toContain("+1 spare run");
     expect(svg).toContain("OVER the limit");
     expect(svg).toContain("STANDBY 1,504 kVA");
     expect(svg).toContain(">replaces<");
@@ -120,6 +162,6 @@ describe("SLD drawing", () => {
     const m = model();
     const rowsOut = feederSchedule(m.sets[0]);
     expect(rowsOut).toHaveLength(4);
-    expect(rowsOut.some((r) => r[1] === "Pump A2 (standby)")).toBe(true);
+    expect(rowsOut.some((r) => r[2] === "Pump A2 (standby)")).toBe(true);
   });
 });

@@ -55,8 +55,8 @@ describe("breaker selection", () => {
     expect(selectBreaker(800).ratingA).toBe(1000);
   });
 
-  it("above 630 A -> next standard ACB (1000, 1250, 1600, 2000, 2500, 3200, 4000), flagged for verification; above 4000 A -> review", () => {
-    for (const [d, r] of [[631, 1000], [1000, 1000], [1001, 1250], [1250, 1250], [1251, 1600], [1700, 2000], [2001, 2500], [2600, 3200], [3300, 4000], [4000, 4000]] as const) {
+  it("above 630 A -> next standard ACB (1000, 1250, 1600, 2000, 2500, 3200, 3600, 4000), flagged for verification; above 4000 A -> review", () => {
+    for (const [d, r] of [[631, 1000], [1000, 1000], [1001, 1250], [1250, 1250], [1251, 1600], [1700, 2000], [2001, 2500], [2600, 3200], [3300, 3600], [3600, 3600], [3601, 4000], [4000, 4000]] as const) {
       expect(selectBreaker(d), String(d)).toMatchObject({ kind: "EDO ACB", ratingA: r, status: "verify" });
     }
     expect(selectBreaker(4001).kind).toBe("REVIEW");
@@ -76,17 +76,17 @@ describe("breaker selection", () => {
 });
 
 describe("current and power factor", () => {
-  it("PF: general feeder 0.7, DOL 0.7, VFD 0.9", () => {
+  it("PF: general feeder 0.7, DOL 0.85 (design basis), VFD 0.9", () => {
     expect(currentFor({ type: "FEEDER", kw: 100, voltageV: 415 }).pf).toBe(0.7);
-    expect(currentFor({ type: "DOL", kw: 100, voltageV: 415 }).pf).toBe(0.7);
+    expect(currentFor({ type: "DOL", kw: 100, voltageV: 415 }).pf).toBe(0.85);
     expect(currentFor({ type: "VFD", kw: 100, voltageV: 415 }).pf).toBe(0.9);
   });
 
-  it("hand-calculated: 185 kW DOL at 433 V, 0.7, 93 % = 378.9 A; VFD 250 kW = 370.4 A; feeder 100 kW at 690 V = 119.5 A", () => {
-    expect(currentFor({ type: "DOL", kw: 185, voltageV: 433 }).calculatedA).toBeCloseTo(378.92, 1); // 185000 / (1.7321 x 433 x 0.7 x 0.93)
-    expect(currentFor({ type: "VFD", kw: 250, voltageV: 433 }).calculatedA).toBeCloseTo(370.38, 1); // no efficiency for VFD
+  it("hand-calculated at the 415 V design voltage: 185 kW DOL (pf 0.85, 94 %) = 322.1 A; VFD 250 kW (pf 0.9) = 386.4 A; feeder 100 kW at 690 V = 119.5 A", () => {
+    expect(currentFor({ type: "DOL", kw: 185, voltageV: 433 }).calculatedA).toBeCloseTo(322.12, 1); // 185000 / (1.7321 x 415 x 0.85 x 0.94); a 433 V load is calculated at 415 V
+    expect(currentFor({ type: "VFD", kw: 250, voltageV: 433 }).calculatedA).toBeCloseTo(386.44, 1); // 250000 / (1.7321 x 415 x 0.9), no efficiency for VFD
     expect(currentFor({ type: "FEEDER", kw: 100, voltageV: 690 }).calculatedA).toBeCloseTo(119.5, 1);
-    expect(currentFor({ type: "DOL", kw: 185, voltageV: 433 }).designA).toBeCloseTo(378.92 * 1.25, 1);
+    expect(currentFor({ type: "DOL", kw: 185, voltageV: 433 }).designA).toBeCloseTo(322.12 * 1.25, 1);
   });
 
   it("a valid rated current is preferred to a calculation", () => {
@@ -145,7 +145,7 @@ describe("the workbook", () => {
     const notes = wb.getWorksheet("Notes")!;
     expect(notes.getCell("B4").value).toBe(0.7);
     expect(notes.getCell("B6").value).toBe(0.9);
-    expect(notes.getCell("B7").value).toBe(0.93);
+    expect(notes.getCell("B7").value).toBe(0.94);
     expect(notes.getCell("B8").value).toBe(1.25);
   });
 
@@ -211,7 +211,7 @@ describe("rows for the page", () => {
     expect(r.rows.map((x) => breakerLabel(x.breaker))).toEqual([
       "630 A EDO ACB", "400 A MCCB", "1000 A EDO ACB", "250 A MCCB", "1000 A EDO ACB", "Engineering review required",
     ]);
-    expect(r.rows[0].current.designA).toBeCloseTo(473.6, 1);
+    expect(r.rows[0].current.designA).toBeCloseTo(402.65, 1); // 185 kW DOL: 322.12 A x 1.25
     expect(r.rows[3].current.source).toBe("Entered current");
   });
 
@@ -220,7 +220,7 @@ describe("rows for the page", () => {
     expect(breakerLabel(r.rows[4].incomer!)).toBe("1000 A EDO ACB");
     expect(r.rows[4].ctPrimaryA).toBe(1000);
     expect(r.rows.filter((x) => x.ctPrimaryA !== undefined)).toHaveLength(1);
-    expect(r.rows.map((x) => x.relayA)).toEqual([378.9, undefined, 645.2, 180, undefined, undefined]);
+    expect(r.rows.map((x) => x.relayA)).toEqual([322.1, undefined, 548.5, 180, undefined, undefined]);
   });
 
   it("summary counts, with the row that has no data counted as missing, not as review", () => {

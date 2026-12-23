@@ -3,6 +3,7 @@
  * unit-BOM sheet of the template (public/bom/unit_bom_template.xlsx). Where no rule exists yet the item gets an
  * action (shown in red) instead of a guess. Preliminary, like the breaker selection it builds on.
  */
+import { DESIGN_BASIS } from "./design-basis";
 import { ctPrimaryFor, type MccRow } from "./mcc-breaker";
 
 /** What the item is, in BOM terms. */
@@ -42,7 +43,7 @@ const INCOMER: Record<number, string> = {
 export const SOFT_STARTER_ACB_SHEETS = ["OG 315KW Soft starter ", "OG 225KW Soft starter"];
 const SOFT_STARTER_MCCB_SHEET = "OG 75KW Soft starter ";
 /** Above this motor size (kW) a DOL motor gets a soft starter (BOM index note). */
-export const SOFT_STARTER_ABOVE_KW = 200;
+export const SOFT_STARTER_ABOVE_KW = DESIGN_BASIS.softStarterAboveKw;
 /** Plain MPCB / MCB feeders (at or below this rating) need no BOM sheet. */
 const PLAIN_SMALL_A = 10;
 
