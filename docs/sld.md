@@ -54,3 +54,5 @@ The drawing uses IEC 60617 style symbols, as the user chose: circuit-breaker (MC
 ## BOQ matrix sheet
 
 Sheet "BOQ matrix" of the equipment workbook (layout approved by the user from a sample image): ratings in the column headers (grouped by breaker type), transformer sets and their bus sections down the rows with a set total and an all-sets total, the quantity at each intersection (SUMIFS over the equipment schedule; standby feeders included; blank = 0). Four tables: (1) outgoing feeder breakers by type and rating, including the PMCC/IMCC feeder breakers; (2) CTs by primary rating, with the incomer, bus coupler and outgoing-feeder CTs (bus coupler rows added); (3) transformers, incomer ACBs and bus coupler ACBs by rating; (4) relays, starters, VFDs and PROFINET switches (per set), without a total because the items differ. Checked by LibreOffice recalculation (2893 cells, 0 differences).
+
+The SLD page has a checkbox "Show BOQ matrix" (off by default) that shows the same four tables below the drawings; the tables and the workbook sheet come from one function (`boqMatrixTables` in `src/core/boq-matrix.ts`), so the numbers are identical.

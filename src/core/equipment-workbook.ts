@@ -7,7 +7,10 @@
 import ExcelJS from "exceljs";
 import { DEFAULT_MCC_ASSUMPTIONS, type MccAssumptions } from "./mcc-breaker";
 import { stripAuthor } from "./mcc-workbook";
-import { profinetSparePorts, profinetSwitches } from "./design-basis";
+import { CATEGORIES, equipmentLines, type EquipmentLine } from "./equipment-lines";
+import { boqMatrixTables } from "./boq-matrix";
+
+export { equipmentLines, type EquipmentLine };
 import type { SldModel } from "./sld";
 
 const INPUT = "FFDDEBF7";
@@ -18,68 +21,6 @@ const THIN = { style: "thin" as const, color: { argb: "FFBFBFBF" } };
 const BORDER = { top: THIN, bottom: THIN, left: THIN, right: THIN };
 const CENTER = { vertical: "middle" as const, horizontal: "center" as const, wrapText: true };
 const LEFT = { vertical: "middle" as const, horizontal: "left" as const, wrapText: true };
-
-const CATEGORIES = ["Transformer", "Incomer ACB", "Bus coupler ACB", "Outgoing breaker", "Outgoing breaker (PMCC/IMCC feeders)", "CT", "Relay", "Starter", "VFD", "Spare cable run", "PROFINET switch"] as const;
-type Category = (typeof CATEGORIES)[number];
-
-export interface EquipmentLine {
-  set: number;
-  section: string;
-  tag: string;
-  feeder: string;
-  category: Category;
-  spec: string;
-  /** Rating in A (kVA for a transformer); blank when the item has none. */
-  rating: number | "";
-  qty: number;
-  duty: "Working" | "Standby" | "Common";
-  note: string;
-}
-
-/** One line per equipment item of the SLD (the data behind the three sheets). */
-export function equipmentLines(model: SldModel): EquipmentLine[] {
-  const out: EquipmentLine[] = [];
-  const b = model.basis;
-  const ct = (a?: number) => (a ? `CT ${a}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}, class ${b.ct.meteringClass} / ${b.ct.protectionClass}` : "");
-  for (const set of model.sets) {
-    for (const sec of set.sections) {
-      out.push({ set: set.index, section: sec.name, tag: "", feeder: `Transformer ${sec.name}`, category: "Transformer", spec: `${model.voltageV === 433 ? "6.6/0.415 kV" : `to ${model.voltageV} V`} transformer`, rating: model.ratingKva, qty: 1, duty: "Common", note: "kVA" });
-      if (model.incomerAcbA) out.push({ set: set.index, section: sec.name, tag: "", feeder: `Incomer ${sec.name}`, category: "Incomer ACB", spec: "EDO ACB LSIG 4P", rating: model.incomerAcbA, qty: 1, duty: "Common", note: "" });
-      if (model.incomerCtA) out.push({ set: set.index, section: sec.name, tag: "", feeder: `Incomer ${sec.name}`, category: "CT", spec: ct(model.incomerCtA), rating: model.incomerCtA, qty: 1, duty: "Common", note: "" });
-      for (const f of sec.feeders) {
-        const duty = f.standby ? "Standby" : "Working";
-        const base = { set: set.index, section: sec.name, tag: f.tag ?? "", feeder: f.description, duty } as const;
-        if (f.type === "BLOCK") {
-          out.push({ ...base, category: "Outgoing breaker (PMCC/IMCC feeders)", spec: "Breaker type to be defined", rating: f.breaker.ratingA ?? "", qty: f.listed ?? f.qty ?? 1, note: f.note ?? "" });
-          continue;
-        }
-        const p = f.protection;
-        out.push({
-          ...base, category: "Outgoing breaker",
-          spec: p.device === "REVIEW" ? "REVIEW (breaker to be selected)" : `${p.device}${p.releaseCode ? " " + p.releaseCode : ""} ${p.poles}P`,
-          rating: f.breaker.ratingA ?? "", qty: 1, note: p.note ?? "",
-        });
-        if (f.ctPrimaryA) out.push({ ...base, category: "CT", spec: ct(f.ctPrimaryA), rating: f.ctPrimaryA, qty: 1, note: "" });
-        out.push({ ...base, category: "Relay", spec: p.relay, rating: "", qty: 1, note: p.relayUse });
-        if (f.type === "VFD") out.push({ ...base, category: "VFD", spec: "VFD", rating: "", qty: 1, note: "Size from the manufacturer's data" });
-        else if (f.starter) out.push({ ...base, category: "Starter", spec: f.starter === "DOL" ? "DOL contactor" : f.starter === "Star-delta" ? "Star-delta starter" : f.starter === "Soft starter" ? "Soft starter" : f.starter, rating: "", qty: 1, note: "" });
-        if (b.spareRuns > 0) out.push({ ...base, category: "Spare cable run", spec: "Spare run provision (no cable connected)", rating: "", qty: b.spareRuns, note: "" });
-      }
-    }
-    for (const bc of set.couplers) {
-      if (model.couplerAcbA) out.push({ set: set.index, section: bc, tag: "", feeder: `Bus coupler ${bc}`, category: "Bus coupler ACB", spec: "EDO ACB LSIG 4P", rating: model.couplerAcbA, qty: 1, duty: "Common", note: "normally open" });
-      if (model.couplerCtA) out.push({ set: set.index, section: bc, tag: "", feeder: `Bus coupler ${bc}`, category: "CT", spec: ct(model.couplerCtA), rating: model.couplerCtA, qty: 1, duty: "Common", note: "" });
-    }
-  }
-  // PROFINET switches of each set come last (their quantity formula reads the relay lines above them).
-  for (const set of model.sets) {
-    const relays = out.filter((l) => l.set === set.index && l.category === "Relay").reduce((n, l) => n + l.qty, 0);
-    const sw = profinetSwitches(relays, b);
-    if (sw > 0) out.push({ set: set.index, section: "", tag: "", feeder: `PROFINET switches of set ${set.index}`, category: "PROFINET switch", spec: "PROFINET switch", rating: "", qty: sw, duty: "Common", note: `${b.profinetSwitch.ports} ports; ${relays} relays + ${profinetSparePorts(relays, b)} spare ports (${b.profinetSwitch.sparePct} %, rounded up), one port per relay` });
-  }
-  return out;
-}
-
 
 export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFAULT_MCC_ASSUMPTIONS, o: { sourceName?: string } = {}): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
@@ -148,35 +89,11 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
 
   // ---------------- BOQ matrix: quantities by rating (columns) and set / bus section (rows) ----------------
   title(mx, "BOQ matrix: quantity by rating, transformer set and bus section", SUB + " Cells are SUMIFS over the equipment schedule; standby feeders are included. Blank = 0.");
-  type MCol = { group: string; header: string; cats: string[]; spec?: string; rating?: number; perSet?: boolean };
-  const uniq = <T,>(a: T[], k: (t: T) => string) => [...new Map(a.map((t) => [k(t), t])).values()];
-  const num = (v: number | "") => (typeof v === "number" ? v : 0);
-  const BREAKER_ORDER = ["MPCB TM 3P", "MCCB TM 3P", "MCCB LSIG 4P", "EDO ACB LSIG 3P", "EDO ACB LSIG 4P"];
-  const breakerCols: MCol[] = uniq(lines.filter((l) => l.category === "Outgoing breaker" || l.category === "Outgoing breaker (PMCC/IMCC feeders)"), (l) => `${l.category}|${l.spec}|${l.rating}`)
-    .sort((x, y) => {
-      const ix = x.category === "Outgoing breaker" ? (BREAKER_ORDER.indexOf(x.spec) < 0 ? 50 : BREAKER_ORDER.indexOf(x.spec)) : 99;
-      const iy = y.category === "Outgoing breaker" ? (BREAKER_ORDER.indexOf(y.spec) < 0 ? 50 : BREAKER_ORDER.indexOf(y.spec)) : 99;
-      return ix - iy || num(x.rating) - num(y.rating);
-    })
-    .map((l) => ({ group: l.category === "Outgoing breaker" ? l.spec : "PMCC/IMCC feeder breakers", header: l.rating === "" ? "?" : `${l.rating} A`, cats: [l.category], spec: l.spec, rating: l.rating === "" ? undefined : l.rating }));
-  const ctCols: MCol[] = uniq(lines.filter((l) => l.category === "CT"), (l) => String(l.rating)).sort((x, y) => num(x.rating) - num(y.rating))
-    .map((l) => ({ group: `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA}, class ${model.basis.ct.meteringClass} / ${model.basis.ct.protectionClass}`, header: `${l.rating} A`, cats: ["CT"], rating: num(l.rating) }));
-  const mainCols: MCol[] = [
-    ...uniq(lines.filter((l) => l.category === "Transformer"), (l) => String(l.rating)).map((l) => ({ group: "Transformer", header: `${l.rating} kVA`, cats: ["Transformer"], rating: num(l.rating) })),
-    ...uniq(lines.filter((l) => l.category === "Incomer ACB"), (l) => String(l.rating)).map((l) => ({ group: "Incomer ACB", header: `${l.rating} A`, cats: ["Incomer ACB"], rating: num(l.rating) })),
-    ...uniq(lines.filter((l) => l.category === "Bus coupler ACB"), (l) => String(l.rating)).map((l) => ({ group: "Bus coupler ACB", header: `${l.rating} A`, cats: ["Bus coupler ACB"], rating: num(l.rating) })),
-  ];
-  const unitCols: MCol[] = [
-    ...uniq(lines.filter((l) => l.category === "Relay"), (l) => l.spec).map((l) => ({ group: "Relay", header: l.spec, cats: ["Relay"], spec: l.spec })),
-    ...uniq(lines.filter((l) => l.category === "Starter"), (l) => l.spec).map((l) => ({ group: "Starter", header: l.spec, cats: ["Starter"], spec: l.spec })),
-    ...(lines.some((l) => l.category === "VFD") ? [{ group: "VFD", header: "VFD", cats: ["VFD"], spec: "VFD" }] : []),
-    ...(lines.some((l) => l.category === "PROFINET switch") ? [{ group: "PROFINET switch", header: "PROFINET switch (per set)", cats: ["PROFINET switch"], perSet: true }] : []),
-  ];
-  const withCouplers = (cols: MCol[]) => cols.some((c) => c.cats[0] === "Bus coupler ACB" || c.cats[0] === "CT");
   let mr = 4;
-  const matrix = (heading: string, cols: MCol[], withTotal = true) => {
-    if (cols.length === 0) return;
-    mx.getCell(mr, 1).value = heading; mx.getCell(mr, 1).font = { name: "Calibri", bold: true, size: 13 };
+  const L = (n: number) => { let x = ""; for (let v = n; v > 0; v = Math.floor((v - 1) / 26)) x = String.fromCharCode(65 + ((v - 1) % 26)) + x; return x; };
+  for (const table of boqMatrixTables(model, lines)) {
+    const cols = table.cols, withTotal = table.withTotal;
+    mx.getCell(mr, 1).value = table.title; mx.getCell(mr, 1).font = { name: "Calibri", bold: true, size: 13 };
     mr += 1;
     const top = mr;
     ["Set", "Bus section"].forEach((h, i) => { const c = mx.getCell(top, i + 1); c.value = h; cell(c, ORANGE, true); mx.mergeCells(top, i + 1, top + 1, i + 1); });
@@ -191,58 +108,50 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     }
     cols.forEach((c, i) => { const h = mx.getCell(top + 1, 3 + i); h.value = c.header; cell(h, ORANGE, true); });
     mr = top + 2;
-    const L = (n: number) => { let x = ""; for (let v = n; v > 0; v = Math.floor((v - 1) / 26)) x = String.fromCharCode(65 + ((v - 1) % 26)) + x; return x; };
-    const fq = (col: MCol, rowRef: number, bySection: boolean) => {
+    const fq = (col: (typeof cols)[number], rowRef: number, bySection: boolean) => {
       const base = `${R("A")},$A${rowRef}` + (bySection ? `,${R("B")},$B${rowRef}` : "");
       return col.cats.map((cat) => `SUMIFS(${R("H")},${base},${R("E")},"${cat}"${col.spec ? `,${R("F")},"${col.spec}"` : ""}${col.rating !== undefined ? `,${R("G")},${col.rating}` : ""})`).join("+");
     };
-    const qtyOf = (col: MCol, set: number, section?: string) =>
-      lines.filter((l) => l.set === set && (section === undefined || l.section === section) && col.cats.includes(l.category) && (!col.spec || l.spec === col.spec) && (col.rating === undefined || l.rating === col.rating)).reduce((n, l) => n + l.qty, 0);
-    const grand: number[] = cols.map(() => 0);
+    const rowTotal = (r: number, fill: string, v: number) => {
+      if (!withTotal) return;
+      const rt = mx.getCell(r, total); rt.value = { formula: `SUM(${L(3)}${r}:${L(2 + cols.length)}${r})`, result: v }; cell(rt, fill, true, "0;-0;;@");
+    };
     const setTotalRows: number[] = [];
-    for (const set of model.sets) {
-      const rowsHere = [...set.sections.map((x) => x.name), ...(withCouplers(cols) ? set.couplers : [])];
-      const first = mr;
-      const setTotals = cols.map(() => 0);
-      for (const name of rowsHere) {
-        mx.getCell(mr, 1).value = set.index; cell(mx.getCell(mr, 1), INPUT, false, "0");
-        mx.getCell(mr, 2).value = name; cell(mx.getCell(mr, 2), INPUT, false, undefined, true);
-        let rowSum = 0;
+    let first = mr;
+    for (const row of table.rows) {
+      if (row.kind === "row") {
+        if (first < 0) first = mr;
+        mx.getCell(mr, 1).value = row.set; cell(mx.getCell(mr, 1), INPUT, false, "0");
+        mx.getCell(mr, 2).value = row.label; cell(mx.getCell(mr, 2), INPUT, false, undefined, true);
         cols.forEach((c, i) => {
-          const q = c.perSet ? 0 : qtyOf(c, set.index, name);
           const cc = mx.getCell(mr, 3 + i);
-          if (c.perSet) { cell(cc, CALC, false, "0"); } else { cc.value = { formula: fq(c, mr, true), result: q }; cell(cc, CALC, false, "0;-0;;@"); }
-          rowSum += q; setTotals[i] += q;
+          if (c.perSet) cell(cc, CALC, false, "0");
+          else { cc.value = { formula: fq(c, mr, true), result: row.cells[i] }; cell(cc, CALC, false, "0;-0;;@"); }
         });
-        if (withTotal) { const rt = mx.getCell(mr, total); rt.value = { formula: `SUM(${L(3)}${mr}:${L(2 + cols.length)}${mr})`, result: rowSum }; cell(rt, CALC, true, "0;-0;;@"); }
-        mr++;
+        rowTotal(mr, CALC, row.total ?? 0);
+      } else if (row.kind === "set") {
+        const lastRow = mr - 1;
+        mx.getCell(mr, 1).value = row.label; cell(mx.getCell(mr, 1), SELECT, true); mx.mergeCells(mr, 1, mr, 2); cell(mx.getCell(mr, 2), SELECT, true);
+        cols.forEach((c, i) => {
+          const cc = mx.getCell(mr, 3 + i);
+          cc.value = { formula: c.perSet ? fq(c, first, false).replace(`$A${first}`, `A${first}`) : `SUM(${L(3 + i)}${first}:${L(3 + i)}${lastRow})`, result: row.cells[i] };
+          cell(cc, SELECT, true, "0;-0;;@");
+        });
+        rowTotal(mr, SELECT, row.total ?? 0);
+        setTotalRows.push(mr);
+        first = mr + 1;
+      } else {
+        mx.getCell(mr, 1).value = row.label; cell(mx.getCell(mr, 1), ORANGE, true); mx.mergeCells(mr, 1, mr, 2); cell(mx.getCell(mr, 2), ORANGE, true);
+        cols.forEach((c, i) => {
+          const cc = mx.getCell(mr, 3 + i);
+          cc.value = { formula: setTotalRows.map((r) => `${L(3 + i)}${r}`).join("+"), result: row.cells[i] }; cell(cc, ORANGE, true, "0;-0;;@");
+        });
+        rowTotal(mr, ORANGE, row.total ?? 0);
       }
-      const last = mr - 1;
-      mx.getCell(mr, 1).value = `Set ${set.index} total`; cell(mx.getCell(mr, 1), SELECT, true); mx.mergeCells(mr, 1, mr, 2); cell(mx.getCell(mr, 2), SELECT, true);
-      let tsum = 0;
-      cols.forEach((c, i) => {
-        const cc = mx.getCell(mr, 3 + i);
-        const q = c.perSet ? qtyOf(c, set.index) : setTotals[i];
-        cc.value = { formula: c.perSet ? fq(c, first, false).replace(`$A${first}`, `${L(1)}${first}`) : `SUM(${L(3 + i)}${first}:${L(3 + i)}${last})`, result: q };
-        cell(cc, SELECT, true, "0;-0;;@"); tsum += q; grand[i] += q;
-      });
-      if (withTotal) { const rt = mx.getCell(mr, total); rt.value = { formula: `SUM(${L(3)}${mr}:${L(2 + cols.length)}${mr})`, result: tsum }; cell(rt, SELECT, true, "0;-0;;@"); }
-      setTotalRows.push(mr);
       mr++;
     }
-    mx.getCell(mr, 1).value = "All sets"; cell(mx.getCell(mr, 1), ORANGE, true); mx.mergeCells(mr, 1, mr, 2); cell(mx.getCell(mr, 2), ORANGE, true);
-    let gsum = 0;
-    cols.forEach((c, i) => {
-      const cc = mx.getCell(mr, 3 + i);
-      cc.value = { formula: setTotalRows.map((r) => `${L(3 + i)}${r}`).join("+"), result: grand[i] }; cell(cc, ORANGE, true, "0;-0;;@"); gsum += grand[i];
-    });
-    if (withTotal) { const rt = mx.getCell(mr, total); rt.value = { formula: `SUM(${L(3)}${mr}:${L(2 + cols.length)}${mr})`, result: gsum }; cell(rt, ORANGE, true, "0;-0;;@"); }
     mr += 3;
-  };
-  matrix("1. Outgoing feeder breakers (type and rating)", breakerCols);
-  matrix("2. Current transformers (primary rating; incomer, bus coupler and outgoing feeders)", ctCols);
-  matrix("3. Transformers, incomer ACBs and bus coupler ACBs", mainCols, false);
-  matrix("4. Relays, starters, VFDs and PROFINET switches (no total: different items)", unitCols, false);
+  }
   mx.getColumn(1).width = 14; mx.getColumn(2).width = 18;
   for (let c = 3; c <= 40; c++) mx.getColumn(c).width = 13;
 
