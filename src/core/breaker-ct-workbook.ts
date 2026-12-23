@@ -7,6 +7,7 @@
 import ExcelJS from "exceljs";
 import { ACB_RATINGS_A, CT_PRIMARIES_A, MCCB_RATINGS_A, DEFAULT_MCC_ASSUMPTIONS, ACB_THRESHOLD_A, type MccAssumptions } from "./mcc-breaker";
 import { stripAuthor } from "./mcc-workbook";
+import { RELAY, RELAY_USE_FEEDER, RELAY_USE_MOTOR } from "./protection";
 import type { SldFeeder, SldModel } from "./sld";
 
 const INPUT = "FFDDEBF7"; // editable input
@@ -183,7 +184,7 @@ export function buildBreakerCtWorkbook(model: SldModel, a: MccAssumptions = DEFA
     put("ctr", { formula: `IF(ISNUMBER(${f("ctp")}),${f("ctp")}&"/"&${A("ctMeter")}&"/"&${A("ctProt")},${f("ctp")})`, result: typeof ctp === "number" ? p.ctRatio : ctp });
     put("ctm", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctMeterClass")},"")`, result: typeof ctp === "number" ? model.basis.ct.meteringClass : "" });
     put("ctpc", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctProtClass")},"")`, result: typeof ctp === "number" ? model.basis.ct.protectionClass : "" });
-    put("relay", { formula: `IF(${f("type")}="BLOCK","",IF(${f("type")}="DOL","Motor protection relay","Feeder relay (current to PLC)"))`, result: block ? "" : motor ? "Motor protection relay" : "Feeder relay (current to PLC)" });
+    put("relay", { formula: `IF(${f("type")}="BLOCK","",IF(${f("type")}="DOL","${RELAY}: ${RELAY_USE_MOTOR}","${RELAY}: ${RELAY_USE_FEEDER}"))`, result: block ? "" : `${RELAY}: ${motor ? RELAY_USE_MOTOR : RELAY_USE_FEEDER}` });
     const mult = x.starting ? x.starting.multiple : "";
     put("mult", { formula: `IF(${f("type")}<>"DOL","",IF(${f("starter")}="Star-delta",${A("startSd")},IF(${f("starter")}="Soft starter",${A("startSs")},${A("startDol")})))`, result: mult });
     put("start", { formula: `IF(OR(${f("mult")}="",${f("cur")}=""),"",${f("cur")}*${f("mult")})`, result: x.starting ? x.starting.a : "" });
@@ -206,7 +207,7 @@ export function buildBreakerCtWorkbook(model: SldModel, a: MccAssumptions = DEFA
     put("ctr", { formula: `IF(ISNUMBER(${f("ctp")}),${f("ctp")}&"/"&${A("ctMeter")}&"/"&${A("ctProt")},${f("ctp")})`, result: ctA ? `${ctA}/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA}` : "to be provided" });
     put("ctm", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctMeterClass")},"")`, result: ctA ? model.basis.ct.meteringClass : "" });
     put("ctpc", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctProtClass")},"")`, result: ctA ? model.basis.ct.protectionClass : "" });
-    put("relay", "Feeder relay (current to PLC)");
+    put("relay", `${RELAY}: ${RELAY_USE_FEEDER}`);
     put("status", "Preliminary");
     put("note", kind === "incomer" ? `Rated current of the transformer ${Math.round(model.ratedCurrentA)} A` : "Normally open");
   };
@@ -228,7 +229,7 @@ export function buildBreakerCtWorkbook(model: SldModel, a: MccAssumptions = DEFA
     ["Breaker", "Design current up to the largest MCCB: next MCCB rating. Above it: 630 A EDO ACB up to 630 A, then the next standard ACB; above 4000 A: REVIEW."],
     ["Device and release", "Motors (DOL, star-delta, soft starter), 3P: MPCB below 100 kW, thermal-magnetic MCCB from 100 kW; an ACB (any size) has electronic LSIG. VFD input and other feeders: MCCB with electronic LSIG, 4P."],
     ["CT", "Primary = smallest standard primary not below the breaker rating (list on the Assumptions sheet); secondaries 1 A metering and 1 A protection; metering class 0.5, protection class 5P20. The list starts at 100 A; there is no 3600 A primary (4000 A is used)."],
-    ["Relay", "Every feeder has a relay: motor protection relay on motors (current and protection), a relay giving current to the PLC on other feeders."],
+    ["Relay", "Every feeder has the same device, a motor protection relay on PROFINET (connected through the PROFINET switch to the PLC). On motors its protection and current output are used; on VFD feeders and other feeders it only measures current and sends it to the PLC."],
     ["Starting current", "Full-load current x the multiple (DOL 6, star-delta 2.5, soft starter 1.5). Informative: no starting voltage drop is calculated."],
     ["Pending", "LSIG settings, Icu, Ics (fault data), cable sizes and runs (cable data), short-circuit withstand, discrimination."],
     ["Number format", "Calculations are shown to two decimal places by number format; the values are not rounded."],

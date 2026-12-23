@@ -27,8 +27,9 @@ describe("panel schedule, equipment schedule and BOQ", () => {
     expect(qty(l, "Outgoing breaker", "MPCB TM 3P")).toBe(1); // 11 kW
     expect(qty(l, "Outgoing breaker", "MCCB LSIG 4P")).toBe(1); // VFD feeder 200 A
     expect(qty(l, "Outgoing breaker", "EDO ACB LSIG 4P")).toBe(1); // 630 A panel feeder
-    expect(qty(l, "Relay", "Motor protection relay")).toBe(3);
-    expect(qty(l, "Relay", "Feeder relay (current to PLC)")).toBe(2); // the VFD feeder (VFD protects the motor) and the panel feeder;
+    expect(qty(l, "Relay", "Motor protection relay (PROFINET)")).toBe(5); // one per outgoing feeder, same device everywhere
+    expect(l.filter((x) => x.category === "Relay" && x.note === "Motor protection and current to PLC")).toHaveLength(3); // the 3 DOL motors
+    expect(l.filter((x) => x.category === "Relay" && x.note === "Current measurement to PLC only")).toHaveLength(2); // the VFD feeder and the panel feeder
     expect(qty(l, "VFD")).toBe(1);
     expect(qty(l, "Starter", "DOL contactor")).toBe(3);
     expect(qty(l, "Spare cable run")).toBe(5); // one per outgoing feeder (design basis)
