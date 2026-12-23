@@ -7,7 +7,7 @@
 import ExcelJS from "exceljs";
 import { DEFAULT_MCC_ASSUMPTIONS, type MccAssumptions } from "./mcc-breaker";
 import { stripAuthor } from "./mcc-workbook";
-import { profinetSparePorts, profinetSwitches, profinetUsablePorts } from "./design-basis";
+import { profinetSparePorts, profinetSwitches } from "./design-basis";
 import type { SldModel } from "./sld";
 
 const INPUT = "FFDDEBF7";
@@ -117,7 +117,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
       const lastBody = E0 + lines.findIndex((x) => x.category === "PROFINET switch") - 1;
       const rng = (col: string) => `$${col}$${E0}:$${col}$${lastBody}`;
       const c = eq.getCell(r, 8);
-      c.value = { formula: `IF('Design assumptions'!$B$8>0,ROUNDUP((SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"Relay")+ROUNDUP(SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"Relay")*'Design assumptions'!$B$6/100,0))/'Design assumptions'!$B$8,0),0)`, result: l.qty };
+      c.value = { formula: `IF('Design assumptions'!$B$5>0,ROUNDUP((SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"Relay")+ROUNDUP(SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"Relay")*'Design assumptions'!$B$6/100,0))/'Design assumptions'!$B$5,0),0)`, result: l.qty };
       cell(c, CALC, true, "0");
     }
   });
@@ -202,10 +202,8 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
   ["Parameter", "Value", "Note"].forEach((h, i) => { const c = das.getCell(4, i + 1); c.value = h; cell(c, ORANGE, true); });
   const bs = model.basis;
   const sw: [string, number | { formula: string; result: number }, string][] = [
-    ["PROFINET switch: ports", bs.profinetSwitch.ports, "Switch size (user: 24 ports, filled fully)"],
+    ["PROFINET switch: ports", bs.profinetSwitch.ports, "Switch size (user: 24 ports, filled fully; no uplink ports)"],
     ["PROFINET switch: spare ports (%)", bs.profinetSwitch.sparePct, "Spare ports = this share of the relays of the set, rounded up (user: 15 %)"],
-    ["PROFINET switch: uplink ports", bs.profinetSwitch.uplinkPorts, "Ports per switch reserved for uplinks (0: the user's example fills all 24 ports)"],
-    ["PROFINET switch: relay ports usable per switch", { formula: "B5-B7", result: profinetUsablePorts(bs) }, "= ports less the uplink ports. Switches of a set = (relays + spare ports) / this, rounded up (one port per relay)"],
   ];
   sw.forEach(([k, v, n], i) => {
     const r = 5 + i;
@@ -232,7 +230,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     ["Cable data", "To be provided", "Ampacity, derating, voltage drop limits, lengths: not supplied, cable sizing not done"],
   ];
   rows.forEach(([k, v, n], i) => {
-    const r = 10 + i;
+    const r = 8 + i;
     das.getCell(r, 1).value = k; cell(das.getCell(r, 1), undefined, false, undefined, true);
     das.getCell(r, 2).value = v; cell(das.getCell(r, 2), INPUT, false, typeof v === "number" ? "0.00" : undefined);
     das.getCell(r, 3).value = n; cell(das.getCell(r, 3), undefined, false, undefined, true);
@@ -246,7 +244,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     ["Counting", "One breaker, one CT (primary/1/1 with metering and protection classes) and one relay per outgoing feeder; one contactor, star-delta or soft starter per non-VFD motor; one VFD per VFD feeder. Standby feeders are real equipment and are included (shown in the standby column)."],
     ["PMCC/IMCC feeders", "Counted as listed in the load list, one outgoing breaker each; their breaker type, CT and relay are not defined in the app."],
     ["VFD", "VFD sizes are taken from the manufacturer's data; the schedule only counts them."],
-    ["PROFINET switches", "Every relay is on PROFINET. Switches per transformer set = (relays of the set + spare ports, 15 % of the relays rounded up) / usable ports, rounded up. Example: 60 relays + 9 spare = 69 ports, so 3 switches of 24 (24 + 24 + 12 relays). The parameters are on the Design assumptions sheet and the quantity recalculates. Cabling, the PLC and switch accessories are not counted."],
+    ["PROFINET switches", "Every relay is on PROFINET. Switches per transformer set = (relays of the set + spare ports, 15 % of the relays rounded up) / ports, rounded up. Example: 60 relays + 9 spare = 69 ports, so 3 switches of 24 (24 + 24 + 12 relays). The parameters are on the Design assumptions sheet and the quantity recalculates. Cabling, the PLC and switch accessories are not counted."],
     ["Quantities", "The BOQ is a count from the SLD, not a procurement quantity: no spares, wastage or project allowances are added."],
   ];
   notes.getCell("A1").value = "Notes"; notes.getCell("A1").font = { name: "Calibri", bold: true, size: 14 };
