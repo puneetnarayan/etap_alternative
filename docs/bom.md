@@ -13,6 +13,7 @@ Sidebar entry **BOM** (route `/bom`). It builds one unit BOM for each unique ite
 | Item | Sheet |
 |---|---|
 | Incomer (description contains "incomer") | Incomer 1000A / 1250A IMCC, 1600A, 2000A, 2500A, 3200A, 4000A |
+| DOL motor on a 630 A EDO ACB (design current 400 to 630 A) | OG 630A ACB Feeder (the user's choice; the sheet has the ACB and its accessories, no starter parts). A VFD on a 630 A ACB still has no sheet (red action) |
 | Feeder on an ACB | OG 630A ACB Feeder (new), OG 1000A ACB, OG 1250A ACB; above 1250 A: no sheet (red action) |
 | Feeder on an MCCB of 250 A and above | OG 250 to 630A drawout Fdr MCCB |
 | Feeder on an MCCB of 16 to 200 A | OG <250A power FDR - MCCB |

@@ -51,10 +51,14 @@ describe("unique BOM items (type + rating)", () => {
     expect(items[0].action).toMatch(/225 kW or 315 kW/);
   });
 
-  it("a 400 to 500 A design current is a 630 A EDO ACB, which has no BOM sheet for a DOL motor: an item with an action, not a guess", () => {
+  it("a DOL motor of 400 to 630 A design current is a 630 A EDO ACB built from the 'OG 630A ACB Feeder' sheet", () => {
     const items = bomItems(mccRows(sheetOf([["Pump", "DOL", null, 185, 433]])).rows); // 474 A design: 630 A EDO ACB
-    expect(items[0]).toMatchObject({ breaker: "630 A EDO ACB", sheets: [] });
-    expect(items[0].action).toBe("No sheet for a DOL motor feeder on a 630 A EDO ACB");
+    expect(items[0]).toMatchObject({ type: "DOL", breaker: "630 A EDO ACB", ratingA: 630, kw: 185, sheets: ["OG 630A ACB Feeder"] });
+    expect(items[0].action).toBeUndefined();
+    // a VFD on a 630 A ACB still has no sheet
+    const vfd = bomItems(mccRows(sheetOf([["Fan", "VFD", null, 300, 433]])).rows); // 300 kW VFD: 444.5 A, design 555.6 A -> 630 A EDO ACB
+    expect(vfd[0]).toMatchObject({ breaker: "630 A EDO ACB", sheets: [] });
+    expect(vfd[0].action).toMatch(/No sheet for a VFD motor feeder/);
     const asMccb = bomItems(mccRows(sheetOf([["Pump", "DOL", null, 185, 433]]), { ...DEFAULT_MCC_ASSUMPTIONS, mccb630: true }).rows);
     expect(asMccb[0]).toMatchObject({ breaker: "630 A MCCB", sheets: ["DOL < 75KW"] });
   });
