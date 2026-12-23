@@ -15,11 +15,11 @@ type Status = { kind: "idle" } | { kind: "busy" } | { kind: "done"; name: string
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
 
 export default function BomPage() {
-  const { assumptions, loadList: stored, pendingDownload, clearDownload } = useShell();
+  const { assumptions, basis, loadList: stored, pendingDownload, clearDownload } = useShell();
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
   const mcc = useMemo(() => (stored ? mccRows(stored.sheet, assumptions).rows : null), [stored, assumptions]);
-  const items = useMemo(() => (mcc ? bomItems(mcc) : null), [mcc]);
+  const items = useMemo(() => (mcc ? bomItems(mcc, basis.softStarterAboveKw) : null), [mcc, basis.softStarterAboveKw]);
   // The current behind each item (from its first load): entered or calculated from kW, and the design current that selected the breaker.
   const currentOf = (i: BomItem) => mcc?.find((r) => r.rowNumber === i.rows[0])?.current;
 

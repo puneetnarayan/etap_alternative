@@ -63,6 +63,12 @@ describe("unique BOM items (type + rating)", () => {
     expect(asMccb[0]).toMatchObject({ breaker: "630 A MCCB", sheets: ["DOL < 75KW"] });
   });
 
+  it("the soft-starter size is a setting: a 150 kW DOL on an MCCB is a DOL item above 200 kW only by default", () => {
+    const rows = mccRows(sheetOf([["Pump", "DOL", null, 150, 433]])).rows; // 150 kW: 261 A, design 326 A -> 400 A MCCB
+    expect(bomItems(rows)[0]).toMatchObject({ type: "DOL", sheets: ["DOL < 75KW"] });
+    expect(bomItems(rows, 100)[0]).toMatchObject({ type: "DOL + soft starter", sheets: ["OG 75KW Soft starter "] });
+  });
+
   it("a row with no current data gives no item", () => {
     expect(bomItems(mccRows(sheetOf([["Mystery", "DOL", null, null, 433]])).rows)).toEqual([]);
   });

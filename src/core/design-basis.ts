@@ -34,8 +34,66 @@ export const DESIGN_BASIS = {
   incomerAcbByKva: { 2000: 3200, 2500: 3600 } as Record<number, number>,
 } as const;
 
+/** The design-basis values that the Design basis page can edit (the current basis, pf and efficiency are the shared MCC assumptions). */
+export interface DesignBasisSettings {
+  startingMultiple: Record<"DOL" | "Star-delta" | "Soft starter", number>;
+  thermalMagneticMccbFromKw: number;
+  softStarterAboveKw: number;
+  motorPoles: 3 | 4;
+  feederPoles: 3 | 4;
+  ct: { meteringSecondaryA: number; protectionSecondaryA: number; meteringClass: string; protectionClass: string };
+  spareRuns: number;
+  /** Incomer and bus coupler ACB (A) by transformer rating (kVA). */
+  incomerAcbByKva: Record<number, number>;
+}
+
+export const DEFAULT_DESIGN_BASIS: DesignBasisSettings = {
+  startingMultiple: { ...DESIGN_BASIS.startingMultiple },
+  thermalMagneticMccbFromKw: DESIGN_BASIS.thermalMagneticMccbFromKw,
+  softStarterAboveKw: DESIGN_BASIS.softStarterAboveKw,
+  motorPoles: DESIGN_BASIS.motorPoles,
+  feederPoles: DESIGN_BASIS.feederPoles,
+  ct: { ...DESIGN_BASIS.ct },
+  spareRuns: DESIGN_BASIS.spareRuns,
+  incomerAcbByKva: { ...DESIGN_BASIS.incomerAcbByKva },
+};
+
+const num = (v: unknown, min: number, max: number, fallback: number) => (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : fallback);
+const txt = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() !== "" && v.length <= 12 ? v.trim() : fallback);
+const poles = (v: unknown, fallback: 3 | 4): 3 | 4 => (v === 3 || v === 4 ? v : fallback);
+
+/** Read stored or edited settings: every field is checked, anything invalid falls back to the default. */
+export function sanitizeDesignBasis(raw: unknown): DesignBasisSettings {
+  const d = DEFAULT_DESIGN_BASIS;
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const sm = (r.startingMultiple && typeof r.startingMultiple === "object" ? r.startingMultiple : {}) as Record<string, unknown>;
+  const ct = (r.ct && typeof r.ct === "object" ? r.ct : {}) as Record<string, unknown>;
+  const rule: Record<number, number> = {};
+  if (r.incomerAcbByKva && typeof r.incomerAcbByKva === "object") {
+    for (const [k, v] of Object.entries(r.incomerAcbByKva as Record<string, unknown>)) {
+      const kva = Number(k);
+      if (Number.isFinite(kva) && kva > 0 && typeof v === "number" && Number.isFinite(v) && v > 0) rule[kva] = v;
+    }
+  } else Object.assign(rule, d.incomerAcbByKva);
+  return {
+    startingMultiple: {
+      DOL: num(sm.DOL, 1, 12, d.startingMultiple.DOL), "Star-delta": num(sm["Star-delta"], 1, 12, d.startingMultiple["Star-delta"]),
+      "Soft starter": num(sm["Soft starter"], 1, 12, d.startingMultiple["Soft starter"]),
+    },
+    thermalMagneticMccbFromKw: num(r.thermalMagneticMccbFromKw, 0.1, 10000, d.thermalMagneticMccbFromKw),
+    softStarterAboveKw: num(r.softStarterAboveKw, 0.1, 10000, d.softStarterAboveKw),
+    motorPoles: poles(r.motorPoles, d.motorPoles), feederPoles: poles(r.feederPoles, d.feederPoles),
+    ct: {
+      meteringSecondaryA: num(ct.meteringSecondaryA, 1, 5, d.ct.meteringSecondaryA), protectionSecondaryA: num(ct.protectionSecondaryA, 1, 5, d.ct.protectionSecondaryA),
+      meteringClass: txt(ct.meteringClass, d.ct.meteringClass), protectionClass: txt(ct.protectionClass, d.ct.protectionClass),
+    },
+    spareRuns: num(r.spareRuns, 0, 5, d.spareRuns),
+    incomerAcbByKva: rule,
+  };
+}
+
 /** Incomer / bus coupler ACB rating (A) for a transformer, or undefined when the project rule gives none (e.g. 690 V). */
-export function incomerRuleA(ratingKva: number, voltageV: number): number | undefined {
+export function incomerRuleA(ratingKva: number, voltageV: number, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): number | undefined {
   if (Math.round(voltageV) !== 433 && Math.round(voltageV) !== 415) return undefined;
-  return DESIGN_BASIS.incomerAcbByKva[ratingKva];
+  return b.incomerAcbByKva[ratingKva];
 }

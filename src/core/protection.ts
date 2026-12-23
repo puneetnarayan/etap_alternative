@@ -1,5 +1,5 @@
 import { ctPrimaryFor, type BreakerSelection, type MccLoadType } from "./mcc-breaker";
-import { DESIGN_BASIS, type StarterMethod } from "./design-basis";
+import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings, type StarterMethod } from "./design-basis";
 
 /**
  * Protection philosophy per feeder (design basis, docs/sld.md): device, release, poles, starter, relay and CT.
@@ -18,11 +18,11 @@ export function parseStarter(text: string | undefined): StarterMethod | undefine
 }
 
 /** Starter method of a load: the explicit one, else VFD for a VFD, DOL for a motor, soft starter above 200 kW (as the BOM does). Feeders have none. */
-export function starterFor(type: MccLoadType, kw: number | undefined, explicit?: StarterMethod): StarterMethod | undefined {
+export function starterFor(type: MccLoadType, kw: number | undefined, explicit?: StarterMethod, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): StarterMethod | undefined {
   if (type === "FEEDER") return undefined;
   if (type === "VFD") return "VFD";
   if (explicit && explicit !== "VFD") return explicit;
-  return kw !== undefined && kw > DESIGN_BASIS.softStarterAboveKw ? "Soft starter" : "DOL";
+  return kw !== undefined && kw > b.softStarterAboveKw ? "Soft starter" : "DOL";
 }
 
 export type ProtectionDevice = "MPCB" | "MCCB" | "EDO ACB" | "REVIEW";
@@ -50,26 +50,26 @@ const isMotor = (m: StarterMethod | undefined) => m !== undefined && m !== "VFD"
  * Device by application: motors (DOL, star-delta, soft starter): MPCB below 100 kW, thermal-magnetic MCCB from 100 kW, 3P;
  * above 400 A an ACB with LSIG (the user's decision). VFD input and every other feeder: MCCB with electronic LSIG, 4P, ACB above 400 A.
  */
-export function protectionFor(starter: StarterMethod | undefined, kw: number | undefined, breaker: BreakerSelection): Protection {
+export function protectionFor(starter: StarterMethod | undefined, kw: number | undefined, breaker: BreakerSelection, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): Protection {
   const motor = isMotor(starter);
-  const base = { poles: (motor ? DESIGN_BASIS.motorPoles : DESIGN_BASIS.feederPoles) as 3 | 4, pending: ["LSIG settings", "Icu", "Ics"] as Protection["pending"] };
+  const base = { poles: (motor ? b.motorPoles : b.feederPoles) as 3 | 4, pending: ["LSIG settings", "Icu", "Ics"] as Protection["pending"] };
   const relay: Protection["relay"] = motor ? "Motor protection relay" : "Feeder relay (current to PLC)";
   const ratingA = breaker.ratingA;
   const ct = ratingA !== undefined && ratingA >= 100 ? ctPrimaryFor(ratingA) : undefined;
-  const ctFields = ct ? { ctPrimaryA: ct, ctRatio: `${ct}/${DESIGN_BASIS.ct.meteringSecondaryA}/${DESIGN_BASIS.ct.protectionSecondaryA}` } : {};
+  const ctFields = ct ? { ctPrimaryA: ct, ctRatio: `${ct}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}` } : {};
   if (breaker.kind === "REVIEW") return { ...base, device: "REVIEW", release: "", releaseCode: "", relay, note: breaker.message };
   if (breaker.kind === "EDO ACB") return { ...base, ...ctFields, device: "EDO ACB", release: "Electronic LSIG", releaseCode: "LSIG", relay };
   if (!motor) return { ...base, ...ctFields, device: "MCCB", release: "Electronic LSIG", releaseCode: "LSIG", relay };
   if (kw === undefined) {
-    return { ...base, ...ctFields, device: "MCCB", release: "Thermal-magnetic", releaseCode: "TM", relay, note: "Motor kW not given: MPCB (below 100 kW) or MCCB (100 kW and above) to be confirmed" };
+    return { ...base, ...ctFields, device: "MCCB", release: "Thermal-magnetic", releaseCode: "TM", relay, note: "Motor kW not given: MPCB (below the thermal-magnetic MCCB limit) or MCCB to be confirmed" };
   }
-  const mccb = kw >= DESIGN_BASIS.thermalMagneticMccbFromKw;
+  const mccb = kw >= b.thermalMagneticMccbFromKw;
   return { ...base, ...ctFields, device: mccb ? "MCCB" : "MPCB", release: "Thermal-magnetic", releaseCode: "TM", relay };
 }
 
 /** Starting current (A) = full-load current x the starting multiple of the starter method; none for a VFD or a feeder. */
-export function startingCurrentA(starter: StarterMethod | undefined, fullLoadA: number): { a: number; multiple: number } | undefined {
+export function startingCurrentA(starter: StarterMethod | undefined, fullLoadA: number, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): { a: number; multiple: number } | undefined {
   if (!starter || starter === "VFD" || !(fullLoadA > 0)) return undefined;
-  const multiple = DESIGN_BASIS.startingMultiple[starter];
+  const multiple = b.startingMultiple[starter];
   return { a: fullLoadA * multiple, multiple };
 }

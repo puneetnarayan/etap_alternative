@@ -28,7 +28,7 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export default function SldPage() {
-  const { loadList, assumptions } = useShell();
+  const { loadList, assumptions, basis } = useShell();
   const parsed = useMemo(() => (loadList ? parseLoadSheet(loadList.sheet) : null), [loadList]);
   const rows = parsed && parsed.errors.length === 0 ? parsed.rows : null;
   const [stored, setStored] = useState<{ opts: SizingOptions; voltages: number[] } | null>(null);
@@ -49,8 +49,8 @@ export default function SldPage() {
     if (!rows) return null;
     // 690 V uses the 4000 kVA transformer only (the sizing page's own rule), whatever rating the page held.
     const result = sizeTransformers(rows, V, opts);
-    return buildSld(result, rows, opts, { mcc: assumptions });
-  }, [rows, V, opts, assumptions]);
+    return buildSld(result, rows, opts, { mcc: assumptions, basis });
+  }, [rows, V, opts, assumptions, basis]);
 
   async function makePdf() {
     if (!model) return;

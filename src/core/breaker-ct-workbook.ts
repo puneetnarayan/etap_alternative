@@ -6,7 +6,6 @@
  */
 import ExcelJS from "exceljs";
 import { ACB_RATINGS_A, CT_PRIMARIES_A, MCCB_RATINGS_A, DEFAULT_MCC_ASSUMPTIONS, ACB_THRESHOLD_A, type MccAssumptions } from "./mcc-breaker";
-import { DESIGN_BASIS } from "./design-basis";
 import { stripAuthor } from "./mcc-workbook";
 import type { SldFeeder, SldModel } from "./sld";
 
@@ -43,16 +42,16 @@ function assumptionRows(model: SldModel, a: MccAssumptions) {
     ["mult", "Design current multiplier", a.designMultiplier, "Design current = current x multiplier (not applied to PMCC/IMCC block feeders).", "0.00"],
     ["mccbMax", "Largest MCCB (A)", ACB_THRESHOLD_A, "Above this an EDO ACB (630 A up to 630 A, then the ACB ladder).", "0"],
     ["mccb630", "Take 630 A as MCCB (1 = yes, 0 = no)", a.mccb630 ? 1 : 0, "0: 400 to 630 A is a 630 A EDO ACB.", "0"],
-    ["tmKw", "Thermal-magnetic MCCB for motors from (kW)", DESIGN_BASIS.thermalMagneticMccbFromKw, "Below this a motor feeder has an MPCB.", "0"],
-    ["motorPoles", "Poles, motor feeder", DESIGN_BASIS.motorPoles, "", "0"],
-    ["feederPoles", "Poles, other outgoing feeder", DESIGN_BASIS.feederPoles, "", "0"],
-    ["startDol", "Starting current / full-load current, DOL", DESIGN_BASIS.startingMultiple.DOL, "", "0.00"],
-    ["startSd", "Starting current / full-load current, star-delta", DESIGN_BASIS.startingMultiple["Star-delta"], "", "0.00"],
-    ["startSs", "Starting current / full-load current, soft starter", DESIGN_BASIS.startingMultiple["Soft starter"], "User's choice: to be checked with the vendor.", "0.00"],
-    ["ctMeter", "CT metering secondary (A)", DESIGN_BASIS.ct.meteringSecondaryA, "", "0"],
-    ["ctProt", "CT protection secondary (A)", DESIGN_BASIS.ct.protectionSecondaryA, "", "0"],
-    ["ctMeterClass", "CT metering class", DESIGN_BASIS.ct.meteringClass, "", "@"],
-    ["ctProtClass", "CT protection class", DESIGN_BASIS.ct.protectionClass, "", "@"],
+    ["tmKw", "Thermal-magnetic MCCB for motors from (kW)", model.basis.thermalMagneticMccbFromKw, "Below this a motor feeder has an MPCB.", "0"],
+    ["motorPoles", "Poles, motor feeder", model.basis.motorPoles, "", "0"],
+    ["feederPoles", "Poles, other outgoing feeder", model.basis.feederPoles, "", "0"],
+    ["startDol", "Starting current / full-load current, DOL", model.basis.startingMultiple.DOL, "", "0.00"],
+    ["startSd", "Starting current / full-load current, star-delta", model.basis.startingMultiple["Star-delta"], "", "0.00"],
+    ["startSs", "Starting current / full-load current, soft starter", model.basis.startingMultiple["Soft starter"], "User's choice: to be checked with the vendor.", "0.00"],
+    ["ctMeter", "CT metering secondary (A)", model.basis.ct.meteringSecondaryA, "", "0"],
+    ["ctProt", "CT protection secondary (A)", model.basis.ct.protectionSecondaryA, "", "0"],
+    ["ctMeterClass", "CT metering class", model.basis.ct.meteringClass, "", "@"],
+    ["ctProtClass", "CT protection class", model.basis.ct.protectionClass, "", "@"],
     ["ctMin", "Smallest breaker rating with a CT in the list (A)", 100, "The CT primary list starts at 100 A: smaller feeders show 'to be defined'.", "0"],
     ["incomer", "Incomer ACB (A)", model.incomerAcbA ?? "", "By transformer rating (2000 kVA 3200 A, 2500 kVA 3600 A); blank = to be provided.", "0"],
     ["coupler", "Bus coupler ACB (A)", model.couplerAcbA ?? "", "Same rule as the incomer.", "0"],
@@ -181,8 +180,8 @@ export function buildBreakerCtWorkbook(model: SldModel, a: MccAssumptions = DEFA
     const ctp = block || typeof ratingNum !== "number" ? "" : p.ctPrimaryA ?? "to be defined";
     put("ctp", { formula: `IF(OR(${f("type")}="BLOCK",NOT(ISNUMBER(${f("rating")}))),"",IF(${f("rating")}<${A("ctMin")},"to be defined",INDEX(${CT},COUNTIF(${CT},"<"&${f("rating")})+1)))`, result: ctp });
     put("ctr", { formula: `IF(ISNUMBER(${f("ctp")}),${f("ctp")}&"/"&${A("ctMeter")}&"/"&${A("ctProt")},${f("ctp")})`, result: typeof ctp === "number" ? p.ctRatio : ctp });
-    put("ctm", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctMeterClass")},"")`, result: typeof ctp === "number" ? DESIGN_BASIS.ct.meteringClass : "" });
-    put("ctpc", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctProtClass")},"")`, result: typeof ctp === "number" ? DESIGN_BASIS.ct.protectionClass : "" });
+    put("ctm", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctMeterClass")},"")`, result: typeof ctp === "number" ? model.basis.ct.meteringClass : "" });
+    put("ctpc", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctProtClass")},"")`, result: typeof ctp === "number" ? model.basis.ct.protectionClass : "" });
     put("relay", { formula: `IF(${f("type")}="BLOCK","",IF(${f("type")}="DOL","Motor protection relay","Feeder relay (current to PLC)"))`, result: block ? "" : motor ? "Motor protection relay" : "Feeder relay (current to PLC)" });
     const mult = x.starting ? x.starting.multiple : "";
     put("mult", { formula: `IF(${f("type")}<>"DOL","",IF(${f("starter")}="Star-delta",${A("startSd")},IF(${f("starter")}="Soft starter",${A("startSs")},${A("startDol")})))`, result: mult });
@@ -201,11 +200,11 @@ export function buildBreakerCtWorkbook(model: SldModel, a: MccAssumptions = DEFA
     put("rating", { formula: `IF(ISNUMBER(${A(key)}),${A(key)},"to be provided")`, result: rating ?? "to be provided" });
     put("device", { formula: `IF(${f("kind")}="","","EDO ACB")`, result: given ? "EDO ACB" : "" });
     put("release", { formula: `IF(${f("kind")}="","","Electronic LSIG")`, result: given ? "Electronic LSIG" : "" });
-    put("poles", { formula: `IF(${f("kind")}="","",${A("feederPoles")})`, result: given ? DESIGN_BASIS.feederPoles : "" });
+    put("poles", { formula: `IF(${f("kind")}="","",${A("feederPoles")})`, result: given ? model.basis.feederPoles : "" });
     put("ctp", { formula: `IF(ISNUMBER(${f("rating")}),INDEX(${CT},COUNTIF(${CT},"<"&${f("rating")})+1),"to be provided")`, result: ctA ?? "to be provided" });
-    put("ctr", { formula: `IF(ISNUMBER(${f("ctp")}),${f("ctp")}&"/"&${A("ctMeter")}&"/"&${A("ctProt")},${f("ctp")})`, result: ctA ? `${ctA}/${DESIGN_BASIS.ct.meteringSecondaryA}/${DESIGN_BASIS.ct.protectionSecondaryA}` : "to be provided" });
-    put("ctm", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctMeterClass")},"")`, result: ctA ? DESIGN_BASIS.ct.meteringClass : "" });
-    put("ctpc", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctProtClass")},"")`, result: ctA ? DESIGN_BASIS.ct.protectionClass : "" });
+    put("ctr", { formula: `IF(ISNUMBER(${f("ctp")}),${f("ctp")}&"/"&${A("ctMeter")}&"/"&${A("ctProt")},${f("ctp")})`, result: ctA ? `${ctA}/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA}` : "to be provided" });
+    put("ctm", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctMeterClass")},"")`, result: ctA ? model.basis.ct.meteringClass : "" });
+    put("ctpc", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctProtClass")},"")`, result: ctA ? model.basis.ct.protectionClass : "" });
     put("relay", "Feeder relay (current to PLC)");
     put("status", "Preliminary");
     put("note", kind === "incomer" ? `Rated current of the transformer ${Math.round(model.ratedCurrentA)} A` : "Normally open");

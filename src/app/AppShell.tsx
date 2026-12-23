@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readSheet } from "read-excel-file/universal";
 import { DEFAULT_MCC_ASSUMPTIONS, type MccAssumptions } from "@/core/mcc-breaker";
+import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "@/core/design-basis";
+import { loadBasis, saveBasis } from "./designBasisStore";
 import { DEFAULT_ACB_MAX_LOADING, DEFAULT_INCOMER_ACB_A, INCOMER_ACB_OPTIONS, appendFeedersToSheet, designImccs, imccFeederRows, parseImccLoadList, planIntake, type ImccDesignSet, type ImccFeederRow } from "@/core";
 import { loadLoadList, saveLoadList, type StoredLoadList } from "./loadListStore";
 
@@ -22,6 +24,9 @@ interface Shell {
   /** Assumptions for the MCC workbook (edited on the MCC page; the sidebar click uses the same ones). */
   assumptions: MccAssumptions;
   setAssumptions: (a: MccAssumptions) => void;
+  /** Design-basis settings (starting multiples, thresholds, poles, CT classes, spare runs, incomer rule): edited on the Design basis page. */
+  basis: DesignBasisSettings;
+  setBasis: (b: DesignBasisSettings) => void;
   /**
    * The one load list of the app (uploaded in the sidebar, kept for this browser tab). With the "Automatic PMCC feeders"
    * switch ON it also holds one outgoing feeder per IMCC incomer; with the switch OFF it is exactly the uploaded list.
@@ -95,6 +100,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(true);
   const [status, setStatus] = useState<MccStatus>({ kind: "idle" });
   const [assumptions, setAssumptions] = useState<MccAssumptions>(DEFAULT_MCC_ASSUMPTIONS);
+  const [basis, setBasis] = useState<DesignBasisSettings>(DEFAULT_DESIGN_BASIS);
+  const [basisLoaded, setBasisLoaded] = useState(false);
+  // Restore the design basis kept for this tab (after mount, so the first render matches the server), then keep it saved.
+  useEffect(() => {
+    const s = loadBasis();
+    if (s) { setAssumptions(s.assumptions); setBasis(s.basis); }
+    setBasisLoaded(true);
+  }, []);
+  useEffect(() => { if (basisLoaded) saveBasis({ assumptions, basis }); }, [assumptions, basis, basisLoaded]);
   const [rawList, setLoadList] = useState<StoredLoadList | null>(null);
   const [imccList, setImccList] = useState<StoredLoadList | null>(null);
   const [imccError, setImccError] = useState("");
@@ -213,7 +227,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     void generate();
   };
 
-  const ctx = useMemo(() => ({ status, generate, assumptions, setAssumptions, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, pendingDownload, clearDownload: () => setPendingDownload(null) }), [status, generate, assumptions, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo(() => ({ status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, pendingDownload, clearDownload: () => setPendingDownload(null) }), [status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sidebar tabs: pastel, with a coloured bar on the active one.
   const tab = (active: boolean, activeBg: string, bar = "#B8AE96", idleBg = "transparent") => ({
     display: "flex", alignItems: "center", gap: 10, padding: "6px 8px", borderRadius: 8, textDecoration: "none", color: "#222",
@@ -287,6 +301,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </button>
           <Link href="/sld" style={tab(pathname === "/sld", PMCC_ACTIVE, PMCC_BAR)} title="Single-line diagram of each set of transformers (one set per page, PDF download)" aria-current={pathname === "/sld" ? "page" : undefined}>
             <span aria-hidden>📐</span>{open && <span>SLD</span>}
+          </Link>
+          <Link href="/design-basis" style={tab(pathname === "/design-basis", PMCC_ACTIVE, PMCC_BAR)} title="Design basis: the central values of the 415 V design (voltage, efficiency, pf, multipliers, starting currents, thresholds, CT, incomer rule)" aria-current={pathname === "/design-basis" ? "page" : undefined}>
+            <span aria-hidden>⚙️</span>{open && <span>Design basis</span>}
           </Link>
           <Link href="/bom" onClick={() => setPendingDownload("bom")} style={tab(pathname === "/bom", PMCC_ACTIVE, PMCC_BAR)} title="BOM: click to open and download its Excel" aria-current={pathname === "/bom" ? "page" : undefined}>
             <span aria-hidden>📋</span>{open && <span>BOM</span>}
