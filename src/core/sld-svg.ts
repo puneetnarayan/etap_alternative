@@ -189,3 +189,11 @@ export function feederSchedule(set: SldSet): string[][] {
     ];
   }));
 }
+
+/** The SVG as a standalone file (XML declaration first). */
+export const svgFileText = (svg: string) => `<?xml version="1.0" encoding="UTF-8"?>\n${svg}\n`;
+
+/** PNG scale for a drawing: 2x (high resolution) unless that would pass 16000 pixels on a side (canvas limits); never below 1. */
+export function pngScale(width: number, height: number, wanted = 2, maxSide = 16000): number {
+  return Math.max(1, Math.min(wanted, maxSide / Math.max(width, height)));
+}
