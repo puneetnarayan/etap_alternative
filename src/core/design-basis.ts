@@ -30,8 +30,8 @@ export const DESIGN_BASIS = {
   feederPoles: 4,
   /** CT: primary / metering secondary / protection secondary, with classes (user). */
   ct: { meteringSecondaryA: 1, protectionSecondaryA: 1, meteringClass: "0.5", protectionClass: "5P20" },
-  /** PROFINET switches (user): 24 ports, 20 % of the ports spare, 2 ports reserved for uplinks; counted per transformer set. */
-  profinetSwitch: { ports: 24, sparePct: 20, uplinkPorts: 2 },
+  /** PROFINET switches (user): 24-port switches filled fully; spare = 15 % of the relays, rounded up; uplink ports 0 (the user's example fills all 24 ports; editable); counted per transformer set. */
+  profinetSwitch: { ports: 24, sparePct: 15, uplinkPorts: 0 },
   /** Spare cable runs provided in the outgoing panel in addition to the calculated runs (no cable connected). */
   spareRuns: 1,
   /** Incomer and bus coupler ACB (A) by transformer rating (kVA) at the 415 / 433 V level (user). Other ratings: to be provided. */
@@ -111,14 +111,18 @@ export function incomerRuleA(ratingKva: number, voltageV: number, b: DesignBasis
   return b.incomerAcbByKva[ratingKva];
 }
 
-/** Relay ports usable per PROFINET switch = ports less the spare share (rounded down) less the uplink ports. */
+/** Relay ports usable per PROFINET switch = ports less the ports reserved for uplinks (none by default: the switches are filled fully). */
 export function profinetUsablePorts(b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): number {
-  const p = b.profinetSwitch;
-  return Math.floor(p.ports * (1 - p.sparePct / 100) + 1e-9) - p.uplinkPorts;
+  return b.profinetSwitch.ports - b.profinetSwitch.uplinkPorts;
 }
 
-/** PROFINET switches for a number of relays (one port each): relays / usable ports, rounded up; 0 for no relays (or no usable port). */
+/** Spare ports for a number of relays: spare share of the relays, rounded up (60 relays, 15 %: 9). */
+export function profinetSparePorts(relays: number, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): number {
+  return relays > 0 ? Math.ceil((relays * b.profinetSwitch.sparePct) / 100 - 1e-9) : 0;
+}
+
+/** PROFINET switches for a number of relays (one port each): (relays + spare) / usable ports, rounded up; 0 for no relays. Example: 60 relays + 9 spare = 69 ports: 3 switches of 24 (24 + 24 + 12 relays). */
 export function profinetSwitches(relays: number, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): number {
   const u = profinetUsablePorts(b);
-  return relays > 0 && u > 0 ? Math.ceil(relays / u) : 0;
+  return relays > 0 && u > 0 ? Math.ceil((relays + profinetSparePorts(relays, b)) / u) : 0;
 }
