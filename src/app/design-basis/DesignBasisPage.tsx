@@ -108,10 +108,10 @@ export default function DesignBasisPage() {
         <Row label="Largest MPCB rating (A)" note="Blank = no limit. Project default 100 A. A motor below the limit above whose breaker is larger gets a thermal-magnetic MCCB, with a note.">
           <OptNum label="Largest MPCB rating" value={b.mpcbMaxA} onChange={(v) => set({ mpcbMaxA: v })} />
         </Row>
-        <Row label="Poles, motor feeder">
+        <Row label="Poles, motor feeder (MPCB / MCCB)" note="A motor ACB is 4P (user), as the BOM sheets.">
           <select aria-label="Poles motor feeder" value={b.motorPoles} onChange={(e) => set({ motorPoles: Number(e.target.value) as 3 | 4 })}><option value={3}>3P</option><option value={4}>4P</option></select>
         </Row>
-        <Row label="Poles, other outgoing feeder">
+        <Row label="Poles, other outgoing feeder and every ACB">
           <select aria-label="Poles other feeder" value={b.feederPoles} onChange={(e) => set({ feederPoles: Number(e.target.value) as 3 | 4 })}><option value={3}>3P</option><option value={4}>4P</option></select>
         </Row>
         <Row label="630 A as MCCB (instead of EDO ACB)" note="Off: a design current of 400 to 630 A is a 630 A EDO ACB.">

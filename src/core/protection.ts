@@ -54,12 +54,13 @@ export interface Protection {
 const isMotor = (m: StarterMethod | undefined) => m !== undefined && m !== "VFD";
 
 /**
- * Device by application: motors (DOL, star-delta, soft starter): MPCB below 100 kW, thermal-magnetic MCCB from 100 kW, 3P;
+ * Device by application: motors (DOL, star-delta, soft starter): MPCB below 100 kW, thermal-magnetic MCCB from 100 kW, 3P (a motor ACB is 4P);
  * above 400 A an ACB with LSIG (the user's decision). VFD input and every other feeder: MCCB with electronic LSIG, 4P, ACB above 400 A.
  */
 export function protectionFor(starter: StarterMethod | undefined, kw: number | undefined, breaker: BreakerSelection, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): Protection {
   const motor = isMotor(starter);
-  const base = { poles: (motor ? b.motorPoles : b.feederPoles) as 3 | 4, pending: ["LSIG settings", "Icu", "Ics"] as Protection["pending"] };
+  const base = { poles: (motor && breaker.kind !== "EDO ACB" ? b.motorPoles : b.feederPoles) as 3 | 4, // an ACB is 4P, motors included (user)
+    pending: ["LSIG settings", "Icu", "Ics"] as Protection["pending"] };
   const relay = RELAY;
   const relayUse = motor ? RELAY_USE_MOTOR : RELAY_USE_FEEDER;
   const ratingA = breaker.ratingA;
