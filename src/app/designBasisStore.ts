@@ -20,7 +20,8 @@ export function sanitizeAssumptions(raw: unknown): MccAssumptions {
 }
 
 export function saveBasis(s: StoredBasis): void {
-  try { sessionStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable: values last until the page is reloaded */ }
+  try { sessionStorage.setItem(KEY, JSON.stringify({ ...s, basis: { ...s.basis, mpcbMaxA: s.basis.mpcbMaxA ?? 0 } })); } // 0 = no limit (undefined would be dropped and read back as the default)
+   catch { /* storage unavailable: values last until the page is reloaded */ }
 }
 
 export function loadBasis(): StoredBasis | null {

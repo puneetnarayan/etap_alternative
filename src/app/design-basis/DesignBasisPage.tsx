@@ -105,7 +105,7 @@ export default function DesignBasisPage() {
 
       <Table title="Breakers and protection">
         <Row label="Thermal-magnetic MCCB for motors from (kW)" note="Below this a motor feeder has an MPCB."><Num label="Thermal-magnetic from kW" value={b.thermalMagneticMccbFromKw} min={0.1} max={10000} onChange={(v) => set({ thermalMagneticMccbFromKw: v })} /></Row>
-        <Row label="Largest MPCB rating (A)" note="Blank = no limit (no value given yet). A motor below the limit above whose breaker is larger gets a thermal-magnetic MCCB, with a note.">
+        <Row label="Largest MPCB rating (A)" note="Blank = no limit. Project default 100 A. A motor below the limit above whose breaker is larger gets a thermal-magnetic MCCB, with a note.">
           <OptNum label="Largest MPCB rating" value={b.mpcbMaxA} onChange={(v) => set({ mpcbMaxA: v })} />
         </Row>
         <Row label="Poles, motor feeder">

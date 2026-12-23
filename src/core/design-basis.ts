@@ -21,6 +21,8 @@ export const DESIGN_BASIS = {
   startingMultiple: { DOL: 6, "Star-delta": 2.5, "Soft starter": 1.5 } as Record<Exclude<StarterMethod, "VFD">, number>,
   /** A motor feeder of this rating (kW) and above gets a thermal-magnetic MCCB, below it an MPCB (user). */
   thermalMagneticMccbFromKw: 100,
+  /** Largest MPCB rating (A), user's value. */
+  mpcbMaxA: 100,
   /** A DOL motor above this size (kW) is taken as a soft-starter motor when no starter method is given (as the BOM does). */
   softStarterAboveKw: 200,
   /** Motor feeders are 3P, all other outgoing feeders 4P (user). */
@@ -38,7 +40,7 @@ export const DESIGN_BASIS = {
 export interface DesignBasisSettings {
   startingMultiple: Record<"DOL" | "Star-delta" | "Soft starter", number>;
   thermalMagneticMccbFromKw: number;
-  /** Largest MPCB rating (A); a motor below the thermal-magnetic kW limit whose breaker is larger gets a thermal-magnetic MCCB. Undefined: no limit (no value given yet). */
+  /** Largest MPCB rating (A); a motor below the thermal-magnetic kW limit whose breaker is larger gets a thermal-magnetic MCCB. Undefined: no limit (the user cleared it). */
   mpcbMaxA?: number;
   softStarterAboveKw: number;
   motorPoles: 3 | 4;
@@ -52,6 +54,7 @@ export interface DesignBasisSettings {
 export const DEFAULT_DESIGN_BASIS: DesignBasisSettings = {
   startingMultiple: { ...DESIGN_BASIS.startingMultiple },
   thermalMagneticMccbFromKw: DESIGN_BASIS.thermalMagneticMccbFromKw,
+  mpcbMaxA: DESIGN_BASIS.mpcbMaxA,
   softStarterAboveKw: DESIGN_BASIS.softStarterAboveKw,
   motorPoles: DESIGN_BASIS.motorPoles,
   feederPoles: DESIGN_BASIS.feederPoles,
@@ -83,7 +86,8 @@ export function sanitizeDesignBasis(raw: unknown): DesignBasisSettings {
       "Soft starter": num(sm["Soft starter"], 1, 12, d.startingMultiple["Soft starter"]),
     },
     thermalMagneticMccbFromKw: num(r.thermalMagneticMccbFromKw, 0.1, 10000, d.thermalMagneticMccbFromKw),
-    mpcbMaxA: typeof r.mpcbMaxA === "number" && Number.isFinite(r.mpcbMaxA) && r.mpcbMaxA >= 1 && r.mpcbMaxA <= 10000 ? r.mpcbMaxA : undefined,
+    // key absent: the project default; key present but blank / invalid / 0: no limit
+    mpcbMaxA: !("mpcbMaxA" in r) ? d.mpcbMaxA : typeof r.mpcbMaxA === "number" && Number.isFinite(r.mpcbMaxA) && r.mpcbMaxA >= 1 && r.mpcbMaxA <= 10000 ? r.mpcbMaxA : undefined,
     softStarterAboveKw: num(r.softStarterAboveKw, 0.1, 10000, d.softStarterAboveKw),
     motorPoles: poles(r.motorPoles, d.motorPoles), feederPoles: poles(r.feederPoles, d.feederPoles),
     ct: {
