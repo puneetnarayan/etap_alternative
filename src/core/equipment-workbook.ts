@@ -194,6 +194,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     ["Starting multiple, soft starter", bs.startingMultiple["Soft starter"], "To be checked with the vendor"],
     ["Soft starter above (kW)", bs.softStarterAboveKw, "When the load list gives no starter method"],
     ["Thermal-magnetic MCCB for motors from (kW)", bs.thermalMagneticMccbFromKw, "Below this an MPCB"],
+    ["Largest MPCB rating (A)", bs.mpcbMaxA ?? "No limit", "A larger breaker below the kW limit becomes a thermal-magnetic MCCB"],
     ["Poles, motor feeder / other feeder", `${bs.motorPoles}P / ${bs.feederPoles}P`, ""],
     ["630 A as MCCB", a.mccb630 ? "Yes" : "No", "No: 400 to 630 A is a 630 A EDO ACB"],
     ["CT", `primary/${bs.ct.meteringSecondaryA}/${bs.ct.protectionSecondaryA} A, metering class ${bs.ct.meteringClass}, protection class ${bs.ct.protectionClass}`, ""],

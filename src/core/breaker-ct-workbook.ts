@@ -43,6 +43,7 @@ function assumptionRows(model: SldModel, a: MccAssumptions) {
     ["mccbMax", "Largest MCCB (A)", ACB_THRESHOLD_A, "Above this an EDO ACB (630 A up to 630 A, then the ACB ladder).", "0"],
     ["mccb630", "Take 630 A as MCCB (1 = yes, 0 = no)", a.mccb630 ? 1 : 0, "0: 400 to 630 A is a 630 A EDO ACB.", "0"],
     ["tmKw", "Thermal-magnetic MCCB for motors from (kW)", model.basis.thermalMagneticMccbFromKw, "Below this a motor feeder has an MPCB.", "0"],
+    ["mpcbMax", "Largest MPCB rating (A; 0 = no limit)", model.basis.mpcbMaxA ?? 0, "A motor below the kW limit whose breaker is larger gets a thermal-magnetic MCCB. 0: no limit given yet.", "0"],
     ["motorPoles", "Poles, motor feeder", model.basis.motorPoles, "", "0"],
     ["feederPoles", "Poles, other outgoing feeder", model.basis.feederPoles, "", "0"],
     ["startDol", "Starting current / full-load current, DOL", model.basis.startingMultiple.DOL, "", "0.00"],
@@ -173,7 +174,7 @@ export function buildBreakerCtWorkbook(model: SldModel, a: MccAssumptions = DEFA
     put("kind", { formula: `IF(${f("design")}="","",IF(${f("design")}>4000,"REVIEW",IF(OR(${f("design")}<=${A("mccbMax")},AND(${A("mccb630")}=1,${f("design")}<=630)),"MCCB","EDO ACB")))`, result: x.breaker.kind === "REVIEW" ? reviewRes : typeof des === "number" ? x.breaker.kind : "" });
     put("rating", { formula: `IF(${f("kind")}="","",IF(${f("kind")}="REVIEW","REVIEW",IF(${f("design")}<=${A("mccbMax")},INDEX(${MCCB},COUNTIF(${MCCB},"<"&${f("design")})+1),IF(${f("design")}<=630,630,INDEX(${ACB},COUNTIF(${ACB},"<"&${f("design")})+1)))))`, result: ratingNum ?? reviewRes });
     const dev = x.breaker.kind === "REVIEW" ? reviewRes : typeof des !== "number" ? "" : block ? (x.breaker.kind === "EDO ACB" ? "EDO ACB" : "MCCB") : p.device;
-    put("device", { formula: `IF(${f("kind")}="","",IF(${f("kind")}="REVIEW","REVIEW",IF(${f("kind")}="EDO ACB","EDO ACB",IF(${f("type")}="DOL",IF(ISNUMBER(${f("kw")}),IF(${f("kw")}>=${A("tmKw")},"MCCB","MPCB"),"MCCB"),"MCCB"))))`, result: dev });
+    put("device", { formula: `IF(${f("kind")}="","",IF(${f("kind")}="REVIEW","REVIEW",IF(${f("kind")}="EDO ACB","EDO ACB",IF(${f("type")}="DOL",IF(ISNUMBER(${f("kw")}),IF(OR(${f("kw")}>=${A("tmKw")},AND(${A("mpcbMax")}>0,N(${f("rating")})>${A("mpcbMax")})),"MCCB","MPCB"),"MCCB"),"MCCB"))))`, result: dev });
     const rel = block || typeof des !== "number" || x.breaker.kind === "REVIEW" ? "" : p.release;
     put("release", { formula: `IF(OR(${f("kind")}="",${f("kind")}="REVIEW",${f("type")}="BLOCK"),"",IF(OR(${f("kind")}="EDO ACB",${f("type")}<>"DOL"),"Electronic LSIG","Thermal-magnetic"))`, result: rel });
     put("poles", { formula: `IF(${f("release")}="","",IF(${f("type")}="DOL",${A("motorPoles")},${A("feederPoles")}))`, result: rel ? p.poles : "" });

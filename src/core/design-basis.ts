@@ -38,6 +38,8 @@ export const DESIGN_BASIS = {
 export interface DesignBasisSettings {
   startingMultiple: Record<"DOL" | "Star-delta" | "Soft starter", number>;
   thermalMagneticMccbFromKw: number;
+  /** Largest MPCB rating (A); a motor below the thermal-magnetic kW limit whose breaker is larger gets a thermal-magnetic MCCB. Undefined: no limit (no value given yet). */
+  mpcbMaxA?: number;
   softStarterAboveKw: number;
   motorPoles: 3 | 4;
   feederPoles: 3 | 4;
@@ -81,6 +83,7 @@ export function sanitizeDesignBasis(raw: unknown): DesignBasisSettings {
       "Soft starter": num(sm["Soft starter"], 1, 12, d.startingMultiple["Soft starter"]),
     },
     thermalMagneticMccbFromKw: num(r.thermalMagneticMccbFromKw, 0.1, 10000, d.thermalMagneticMccbFromKw),
+    mpcbMaxA: typeof r.mpcbMaxA === "number" && Number.isFinite(r.mpcbMaxA) && r.mpcbMaxA >= 1 && r.mpcbMaxA <= 10000 ? r.mpcbMaxA : undefined,
     softStarterAboveKw: num(r.softStarterAboveKw, 0.1, 10000, d.softStarterAboveKw),
     motorPoles: poles(r.motorPoles, d.motorPoles), feederPoles: poles(r.feederPoles, d.feederPoles),
     ct: {

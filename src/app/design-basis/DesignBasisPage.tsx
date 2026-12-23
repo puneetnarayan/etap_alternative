@@ -30,6 +30,21 @@ function Num({ value, min, max, scale = 1, step, onChange, width = 80, label }: 
   );
 }
 
+/** An optional number (blank = not set). */
+function OptNum({ value, onChange, label }: { value: number | undefined; onChange: (v: number | undefined) => void; label: string }) {
+  const shown = value === undefined ? "" : String(value);
+  const [text, setText] = useState(shown);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (document.activeElement !== ref.current) setText(shown); }, [shown]);
+  const n = Number(text);
+  const bad = text.trim() !== "" && !(Number.isFinite(n) && n >= 1 && n <= 10000);
+  return (
+    <input ref={ref} aria-label={label} inputMode="decimal" placeholder="no limit" style={{ width: 80, textAlign: "center", borderColor: bad ? "#b3261e" : undefined }} value={text}
+      onChange={(e) => { setText(e.target.value); const t = e.target.value.trim(); if (t === "") onChange(undefined); else { const x = Number(t); if (Number.isFinite(x) && x >= 1 && x <= 10000) onChange(x); } }}
+      onBlur={() => setText(shown)} />
+  );
+}
+
 /** A short text input that follows a value changed elsewhere, but not while it is being typed in. */
 function Txt({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
   const [text, setText] = useState(value);
@@ -90,6 +105,9 @@ export default function DesignBasisPage() {
 
       <Table title="Breakers and protection">
         <Row label="Thermal-magnetic MCCB for motors from (kW)" note="Below this a motor feeder has an MPCB."><Num label="Thermal-magnetic from kW" value={b.thermalMagneticMccbFromKw} min={0.1} max={10000} onChange={(v) => set({ thermalMagneticMccbFromKw: v })} /></Row>
+        <Row label="Largest MPCB rating (A)" note="Blank = no limit (no value given yet). A motor below the limit above whose breaker is larger gets a thermal-magnetic MCCB, with a note.">
+          <OptNum label="Largest MPCB rating" value={b.mpcbMaxA} onChange={(v) => set({ mpcbMaxA: v })} />
+        </Row>
         <Row label="Poles, motor feeder">
           <select aria-label="Poles motor feeder" value={b.motorPoles} onChange={(e) => set({ motorPoles: Number(e.target.value) as 3 | 4 })}><option value={3}>3P</option><option value={4}>4P</option></select>
         </Row>
