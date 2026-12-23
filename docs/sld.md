@@ -46,3 +46,7 @@ User's rule: 24-port switches filled fully, spare ports = 15 % of the relays rou
 ## Preview fit
 
 The SLD page has the switch "Fit drawing to the view" (ON by default): each set drawing is scaled to the width and the height of the preview area (proportions kept, centred). OFF shows the actual size with a sideways scroll. This changes only the preview; the PDF, SVG and PNG exports are unchanged.
+
+## Symbols (IEC 60617)
+
+The drawing uses IEC 60617 style symbols, as the user chose: circuit-breaker (MCCB, MPCB, ACB, incomer and bus coupler) as a switch with the cross on the contact; contactor (KM) as a switch with an arc on the blade; CT as a circle on the conductor (the conductor passes through it) with a dashed secondary leg to the relay; relay as a rectangle with the overcurrent measuring mark I> and the tag MPR; motor as a circle with M; transformer as two circles; busbar as a thick line. VFD, soft starter (SS) and star-delta (Y-D) stay labelled boxes. The symbols were drawn from knowledge of the standard (no copy of it was available): to be checked by the user against IEC 60617 or the company symbol library. The type of breaker (MPCB, MCCB, ACB) is shown by the text, no longer by colour fill.
