@@ -66,6 +66,21 @@ export default function SldPage() {
     }
   }
 
+  async function makeSchedule() {
+    if (!model) return;
+    setPdf({ kind: "busy" });
+    try {
+      const { breakerCtWorkbookBuffer } = await import("@/core/breaker-ct-workbook");
+      const buf = await breakerCtWorkbookBuffer(model, assumptions, { sourceName: loadList?.fileName });
+      const base = (loadList?.fileName ?? "load_list").replace(/\.xlsx$/i, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "load_list";
+      const name = `${base}_breaker_CT_schedule_${V}V.xlsx`;
+      downloadBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name);
+      setPdf({ kind: "done", text: name });
+    } catch (e) {
+      setPdf({ kind: "error", text: `Could not create the workbook: ${(e as Error).message}` });
+    }
+  }
+
   if (!loadList) return <p>No load list yet: add one at the top of the sidebar (.xlsx).</p>;
   if (!rows) return <p role="alert" style={{ color: BAD }}>{parsed?.errors.join(" ")}</p>;
   if (!model) return <p>No loads at {V} V, so there is nothing to draw.</p>;
@@ -84,10 +99,11 @@ export default function SldPage() {
           <input type="checkbox" role="switch" checked={standbyOn} onChange={(e) => setStandbyOn(e.target.checked)} /> Standby feeders ON (replace their working partners; check only)
         </label>
         <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy"}>Download PDF (one A3 page per set)</button>
+        <button type="button" onClick={() => void makeSchedule()} disabled={pdf.kind === "busy"}>Download breaker and CT schedule (Excel)</button>
       </p>
       <div aria-live="polite">
-        {pdf.kind === "busy" && <p>Preparing the PDF…</p>}
-        {pdf.kind === "done" && <p>✔ PDF downloaded: <b>{pdf.text}</b></p>}
+        {pdf.kind === "busy" && <p>Preparing the file…</p>}
+        {pdf.kind === "done" && <p>✔ Downloaded: <b>{pdf.text}</b></p>}
         {pdf.kind === "error" && <p role="alert" style={{ color: BAD }}>{pdf.text}</p>}
       </div>
       <p style={{ fontSize: 13 }}>
