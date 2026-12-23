@@ -5,7 +5,7 @@ import {
   boqMatrixTables, equipmentLines, feederSchedule, fmtInt, fmtPct, renderSetSvg,
 } from "@/core";
 import { useShell } from "../AppShell";
-import { Tabs } from "../chrome";
+import { Tabs, useTab } from "../chrome";
 import { useSldModel } from "../useSldModel";
 import { buildSldPdf } from "./pdf";
 import { BORDER, BoqMatrixView, FeederTable } from "./SldParts";
@@ -30,7 +30,7 @@ export default function SldPage() {
   const [standbyOn, setStandbyOn] = useState(false);
   const [fit, setFit] = useState(true);
   const [showBoq, setShowBoq] = useState(false);
-  const [ctab, setCtab] = useState<"drawings" | "boq" | "notes">("drawings"); // view C
+  const [ctab, setCtab] = useTab("sld", ["drawings", "boq", "notes"] as const, "drawings"); // view C
   const [pdf, setPdf] = useState<{ kind: "idle" | "busy" | "done" | "error"; text?: string }>({ kind: "idle" });
   const tabbed = view === "c";
   const wantBoq = tabbed ? ctab === "boq" : showBoq;

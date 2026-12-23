@@ -137,8 +137,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (isViewKey(v)) setViewState(v); } catch { /* classic */ } }, []);
   const setView = (v: ViewKey) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
-  // View B starts with the icon column, the others with the full sidebar.
-  useEffect(() => { setSideOpen(view !== "b"); }, [view]);
+  // View B and narrow screens start with the icon column, the others with the full sidebar.
+  useEffect(() => { setSideOpen(view !== "b" && window.innerWidth >= 800); }, [view]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen(true); } };
     window.addEventListener("keydown", k);
@@ -403,7 +403,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             {status.kind === "error" && open && <span role="alert" style={{ color: "#b3261e" }}>Could not generate: {status.message}</span>}
           </div>
         </nav>}
-        <div style={{ flex: 1, minWidth: 0, padding: "0.75rem 1rem" }}>
+        <div style={{ flex: 1, minWidth: 0, padding: "0.75rem 1rem", overflowX: modern ? "auto" : undefined }}>{/* a wide table scrolls here, not the whole page */}
           <div style={{ maxWidth: view === "b" && pathname === "/sld" ? "none" : 1100, margin: "0 auto" }}>
             {modern && <Crumb info={pageOf(pathname)} chips={crumbChips} />}
             {children}

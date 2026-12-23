@@ -9,7 +9,7 @@ import {
 } from "@/core";
 import { useShell } from "../AppShell";
 import { saveSizing } from "../sizingStore";
-import { Tabs } from "../chrome";
+import { Tabs, useTab } from "../chrome";
 
 // Tables follow the Excel report: light orange headers, thin borders, numbers and percentages centred,
 // green / red for within / over a limit, pastels for W, S, DOL, VFD and Feeder.
@@ -87,7 +87,7 @@ function reportFileName(inputName: string, volts: number) {
 
 export default function TransformerSizing() {
   const { loadList, imccFeeders, autoFeeders, pendingDownload, clearDownload, view } = useShell();
-  const [ctab, setCtab] = useState<"result" | "settings">("result"); // view C: tabs
+  const [ctab, setCtab] = useTab("transformers", ["result", "settings"] as const, "result"); // view C: tabs
   const showSettings = view !== "c" || ctab === "settings";
   const showResult = view !== "c" || ctab === "result";
   const parsed = useMemo(() => (loadList ? parseLoadSheet(loadList.sheet) : null), [loadList]);
@@ -213,16 +213,16 @@ export default function TransformerSizing() {
       {view === "c" && <Tabs tabs={[{ key: "result", label: "Result" }, { key: "settings", label: "Settings and assumptions" }]} value={ctab} onChange={setCtab} />}
       <div style={{ display: showSettings ? "block" : "none" }}>
       <h3>Transformers</h3>
-      <div style={{ display: "grid", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
         <fieldset style={{ border: "1px solid #888", borderRadius: 6 }}>
           <legend>Voltage</legend>
           {TRANSFORMER_OPTIONS.filter((t) => present.length === 0 || present.includes(t.secondaryV)).map((t) => (
-            <label key={t.id} style={{ marginRight: 16, whiteSpace: "nowrap" }}>
+            <label key={t.id} style={{ marginRight: 16, display: "inline-block" }}>
               <input type="radio" name="voltage" checked={effective === String(t.secondaryV)} onChange={() => setChoice(String(t.secondaryV) as VoltageChoice)} /> {t.secondaryV} V ({t.label})
             </label>
           ))}
           {both && (
-            <label style={{ marginRight: 16, whiteSpace: "nowrap" }}>
+            <label style={{ marginRight: 16, display: "inline-block" }}>
               <input type="radio" name="voltage" checked={effective === "both"} onChange={() => setChoice("both")} /> Both (results for each)
             </label>
           )}
@@ -238,7 +238,7 @@ export default function TransformerSizing() {
             // 2000 / 2500 kVA for the 433 V system, 4000 kVA for the 690 V system only.
             const allowed = ratingsForVoltage(effective === "690" ? 690 : 433).includes(r);
             return (
-              <label key={r} style={{ marginRight: 16, whiteSpace: "nowrap", opacity: allowed ? 1 : 0.5 }}>
+              <label key={r} style={{ marginRight: 16, display: "inline-block", opacity: allowed ? 1 : 0.5 }}>
                 <input type="radio" name="rating" disabled={!allowed} checked={allowedRating === r} onChange={() => chooseRating(r)} /> {fmtInt(r)} kVA{allowed ? "" : r === 4000 ? " (690 V only)" : " (433 V only)"}
               </label>
             );
@@ -276,7 +276,7 @@ export default function TransformerSizing() {
         <fieldset style={{ border: "1px solid #888", borderRadius: 6 }}>
           <legend>Start with</legend>
           {([["3", "3 transformers (3 incomers, 2 bus couplers)"], ["2", "2 transformers (2 incomers, 1 bus coupler)"], ["pairs", "2-transformer sets only: 2 transformers with a bus coupler; if one is down the other takes the entire bus load"]] as const).map(([v, label]) => (
-            <label key={v} style={{ marginRight: 16, whiteSpace: "nowrap" }}>
+            <label key={v} style={{ marginRight: 16, display: "inline-block" }}>
               <input type="radio" name="combination" checked={combination === v} onChange={() => setCombination(v)} /> {label}
             </label>
           ))}

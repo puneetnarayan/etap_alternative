@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { REPORT_COLORS, bomItems, mccRows, type BomItem } from "@/core";
 import { useShell } from "../AppShell";
-import { Tabs } from "../chrome";
+import { Tabs, useTab } from "../chrome";
 import type { StoredLoadList } from "../loadListStore";
 
 const BORDER = `1px solid ${REPORT_COLORS.border}`;
@@ -17,7 +17,7 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").r
 
 export default function BomPage() {
   const { assumptions, basis, loadList: stored, pendingDownload, clearDownload, view } = useShell();
-  const [ctab, setCtab] = useState<"items" | "actions" | "notes">("items"); // view C: tabs
+  const [ctab, setCtab] = useTab("bom", ["items", "actions", "notes"] as const, "items"); // view C: tabs
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
   const mcc = useMemo(() => (stored ? mccRows(stored.sheet, assumptions).rows : null), [stored, assumptions]);
