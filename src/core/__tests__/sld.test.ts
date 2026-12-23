@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OPTIONS, parseLoadSheet, parseStarter, buildSld, ctPrimaryFor, feederSchedule, incomerRuleA, renderSetSvg, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
+import { DEFAULT_OPTIONS, pngScale, svgFileText, parseLoadSheet, parseStarter, buildSld, ctPrimaryFor, feederSchedule, incomerRuleA, renderSetSvg, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
 
 const SQ3 = Math.sqrt(3);
 const row = (o: Partial<RawLoadRow>): RawLoadRow => ({ rowNumber: 2, description: "x", type: "", voltageV: 433, status: "W", ...o });
@@ -128,6 +128,21 @@ describe("load list columns for SLD v2", () => {
     expect(p.errors).toEqual([]);
     expect(p.rows[0]).toMatchObject({ tag: "P-101", starter: "Y-D", voltageV: 433 });
     expect(["DOL", "Star delta", "Y-D", "Soft starter", "SS", "VFD", "xyz", ""].map(parseStarter)).toEqual(["DOL", "Star-delta", "Star-delta", "Soft starter", "Soft starter", "VFD", undefined, undefined]);
+  });
+});
+
+describe("SLD exports", () => {
+  it("SVG file starts with the XML declaration and is the drawing itself; PNG scale is 2 unless the drawing is huge", () => {
+    const m = model();
+    const { svg, width, height } = renderSetSvg(m, m.sets[0]);
+    const file = svgFileText(svg);
+    expect(file.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<svg ')).toBe(true);
+    expect(file).toContain(svg);
+    expect(width).toBeGreaterThan(0);
+    expect(pngScale(2000, 1500)).toBe(2);
+    expect(pngScale(10000, 1500)).toBe(1.6); // 16000 / 10000
+    expect(pngScale(40000, 1500)).toBe(1);
+    expect(height).toBeGreaterThan(0);
   });
 });
 

@@ -82,6 +82,23 @@ export default function SldPage() {
     }
   }
 
+  async function exportSet(index: number, kind: "svg" | "png") {
+    if (!model) return;
+    const set = model.sets.find((x) => x.index === index);
+    if (!set) return;
+    setPdf({ kind: "busy" });
+    try {
+      const { svg, width, height } = renderSetSvg(model, set, { standbyOn });
+      const { pngBlob, svgBlob } = await import("./export");
+      const base = (loadList?.fileName ?? "load_list").replace(/\.xlsx$/i, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "load_list";
+      const name = `${base}_SLD_${V}V_set${index}.${kind}`;
+      downloadBlob(kind === "svg" ? svgBlob(svg) : await pngBlob(svg, width, height), name);
+      setPdf({ kind: "done", text: name });
+    } catch (e) {
+      setPdf({ kind: "error", text: `Could not create the ${kind.toUpperCase()}: ${(e as Error).message}` });
+    }
+  }
+
   if (!loadList) return <p>No load list yet: add one at the top of the sidebar (.xlsx).</p>;
   if (!rows) return <p role="alert" style={{ color: BAD }}>{parsed?.errors.join(" ")}</p>;
   if (!model) return <p>No loads at {V} V, so there is nothing to draw.</p>;
@@ -124,6 +141,10 @@ export default function SldPage() {
             <p style={{ margin: "2px 0 8px", fontSize: 13 }}>
               {set.size} transformers, load {fmtInt(set.kva)} kVA of {fmtInt(set.capacityKva)} kVA capacity ({fmtPct((set.kva / set.capacityKva) * 100)} %)
               {standbyOn && <> — with standby {fmtInt(set.kvaWithStandby)} kVA: <b style={{ color: set.withinLimitWithStandby ? "#1E7B34" : BAD }}>{set.withinLimitWithStandby ? "within the limits" : "OVER the limits"}</b></>}
+            </p>
+            <p style={{ margin: "0 0 6px", display: "flex", gap: 10 }}>
+              <button type="button" onClick={() => void exportSet(set.index, "svg")}>Download SVG</button>
+              <button type="button" onClick={() => void exportSet(set.index, "png")}>Download PNG (2x)</button>
             </p>
             <div style={{ overflowX: "auto", background: "#fff", border: BORDER }}>
               <div style={{ minWidth: width }} dangerouslySetInnerHTML={{ __html: svg }} />
