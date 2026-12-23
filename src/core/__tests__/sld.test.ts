@@ -165,6 +165,26 @@ describe("editable design basis", () => {
   });
 });
 
+describe("MPCB maximum rating", () => {
+  const r = [row({ rowNumber: 2, description: "Small pump", type: "DOL", kw: 11 }), row({ rowNumber: 3, description: "Pump 55", type: "DOL", kw: 55 })];
+  const dev = (mpcbMaxA?: number) => {
+    const b = sanitizeDesignBasis({ mpcbMaxA });
+    const m = buildSld(sizeTransformers(r, 433, opts), r, opts, { basis: b })!;
+    const f = m.sets.flatMap((x) => x.sections.flatMap((y) => y.feeders));
+    return ["Small pump", "Pump 55"].map((n) => f.find((x) => x.description === n)!.protection);
+  };
+  it("no limit by default; a larger breaker below the kW limit becomes a thermal-magnetic MCCB with a note; invalid values are ignored", () => {
+    expect(sanitizeDesignBasis({}).mpcbMaxA).toBeUndefined();
+    expect(sanitizeDesignBasis({ mpcbMaxA: -5 }).mpcbMaxA).toBeUndefined();
+    expect(dev().map((p) => p.device)).toEqual(["MPCB", "MPCB"]); // 11 kW: 25 A, 55 kW: 125 A breaker
+    const p = dev(63); // 11 kW stays MPCB (25 A); 55 kW has a 125 A breaker: above 63 A
+    expect(p.map((x) => x.device)).toEqual(["MPCB", "MCCB"]);
+    expect(p[1].release).toBe("Thermal-magnetic");
+    expect(p[1].note).toContain("above the MPCB maximum 63 A");
+    expect(p[1].poles).toBe(3);
+  });
+});
+
 describe("SLD exports", () => {
   it("SVG file starts with the XML declaration and is the drawing itself; PNG scale is 2 unless the drawing is huge", () => {
     const m = model();

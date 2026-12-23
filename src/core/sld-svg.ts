@@ -164,7 +164,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
 
   const ly = height - 74;
   const legend = [
-    `TM = thermal-magnetic release (motors: MPCB below ${model.basis.thermalMagneticMccbFromKw} kW, MCCB ${model.basis.thermalMagneticMccbFromKw} kW and above, ${model.basis.motorPoles}P); LSIG = electronic release (feeders, VFD input and ACBs; LSIG settings, Icu and Ics: pending fault data).`,
+    `TM = thermal-magnetic release (motors: MPCB below ${model.basis.thermalMagneticMccbFromKw} kW${model.basis.mpcbMaxA ? ` up to ${model.basis.mpcbMaxA} A` : ""}, MCCB ${model.basis.thermalMagneticMccbFromKw} kW and above, ${model.basis.motorPoles}P); LSIG = electronic release (feeders, VFD input and ACBs; LSIG settings, Icu and Ics: pending fault data).`,
     `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA} A = metering (class ${model.basis.ct.meteringClass}) / protection (class ${model.basis.ct.protectionClass}); MPR = motor protection relay (feeders: relay giving current to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.`,
     "Dashed line beside a cable leg = spare run provision in the outgoing panel (no cable connected). Cable sizes: to be sized.",
   ];

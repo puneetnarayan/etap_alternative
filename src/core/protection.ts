@@ -63,7 +63,11 @@ export function protectionFor(starter: StarterMethod | undefined, kw: number | u
   if (kw === undefined) {
     return { ...base, ...ctFields, device: "MCCB", release: "Thermal-magnetic", releaseCode: "TM", relay, note: "Motor kW not given: MPCB (below the thermal-magnetic MCCB limit) or MCCB to be confirmed" };
   }
-  const mccb = kw >= b.thermalMagneticMccbFromKw;
+  const tooBigForMpcb = b.mpcbMaxA !== undefined && ratingA !== undefined && ratingA > b.mpcbMaxA;
+  const mccb = kw >= b.thermalMagneticMccbFromKw || tooBigForMpcb;
+  if (mccb && kw < b.thermalMagneticMccbFromKw) {
+    return { ...base, ...ctFields, device: "MCCB", release: "Thermal-magnetic", releaseCode: "TM", relay, note: `Breaker ${ratingA} A is above the MPCB maximum ${b.mpcbMaxA} A: thermal-magnetic MCCB` };
+  }
   return { ...base, ...ctFields, device: mccb ? "MCCB" : "MPCB", release: "Thermal-magnetic", releaseCode: "TM", relay };
 }
 
