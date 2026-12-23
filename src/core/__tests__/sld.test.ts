@@ -145,7 +145,7 @@ describe("editable design basis", () => {
 
   it("the settings drive the model and the drawing: MPCB / MCCB limit, starting multiple, soft starter size, CT classes, spare runs, incomer rule", () => {
     const basis = sanitizeDesignBasis({
-      thermalMagneticMccbFromKw: 150, softStarterAboveKw: 90, startingMultiple: { "Soft starter": 2 }, spareRuns: 2,
+      thermalMagneticMccbFromKw: 150, mpcbMaxA: undefined, softStarterAboveKw: 90, startingMultiple: { "Soft starter": 2 }, spareRuns: 2,
       ct: { meteringClass: "1", protectionClass: "PS", protectionSecondaryA: 5 }, incomerAcbByKva: { 2000: 2500 },
     });
     const r = [row({ rowNumber: 2, description: "P100", type: "DOL", kw: 100 }), row({ rowNumber: 3, description: "P120", type: "DOL", kw: 120 })];
@@ -174,9 +174,11 @@ describe("MPCB maximum rating", () => {
     return ["Small pump", "Pump 55"].map((n) => f.find((x) => x.description === n)!.protection);
   };
   it("no limit by default; a larger breaker below the kW limit becomes a thermal-magnetic MCCB with a note; invalid values are ignored", () => {
-    expect(sanitizeDesignBasis({}).mpcbMaxA).toBeUndefined();
-    expect(sanitizeDesignBasis({ mpcbMaxA: -5 }).mpcbMaxA).toBeUndefined();
-    expect(dev().map((p) => p.device)).toEqual(["MPCB", "MPCB"]); // 11 kW: 25 A, 55 kW: 125 A breaker
+    expect(sanitizeDesignBasis({}).mpcbMaxA).toBe(100); // project default
+    expect(sanitizeDesignBasis({ mpcbMaxA: -5 }).mpcbMaxA).toBeUndefined(); // present but invalid: no limit
+    expect(sanitizeDesignBasis({ mpcbMaxA: undefined }).mpcbMaxA).toBeUndefined();
+    expect(dev().map((p) => p.device)).toEqual(["MPCB", "MPCB"]); // no limit: 11 kW 25 A, 55 kW 125 A breaker
+    expect(dev(100).map((x) => x.device)).toEqual(["MPCB", "MCCB"]); // the default 100 A: 125 A is above it
     const p = dev(63); // 11 kW stays MPCB (25 A); 55 kW has a 125 A breaker: above 63 A
     expect(p.map((x) => x.device)).toEqual(["MPCB", "MCCB"]);
     expect(p[1].release).toBe("Thermal-magnetic");

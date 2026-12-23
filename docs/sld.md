@@ -35,4 +35,6 @@ Button "Download panel schedule, equipment schedule and BOQ (Excel)" (`src/core/
 
 ## MPCB maximum rating
 
-Design basis setting "Largest MPCB rating (A)" (blank = no limit, because no value has been given yet; none is assumed). When set, a motor below the thermal-magnetic kW limit whose selected breaker rating is larger gets a thermal-magnetic MCCB (3P, TM) instead of an MPCB, with a note on the feeder. The SLD legend, the breaker and CT schedule (formula, assumption "Largest MPCB rating", 0 = no limit) and the equipment workbook (assumptions sheet, BOQ) follow it. Checked by LibreOffice recalculation of the breaker and CT workbook with a 100 A limit (1120 cells, 0 differences; one sample motor, 90 kW on 200 A, changed from MPCB to MCCB).
+Design basis setting "Largest MPCB rating (A)": project default 100 A (user's value); blank = no limit. When set, a motor below the thermal-magnetic kW limit whose selected breaker rating is larger gets a thermal-magnetic MCCB (3P, TM) instead of an MPCB, with a note on the feeder. The SLD legend, the breaker and CT schedule (formula, assumption "Largest MPCB rating", 0 = no limit) and the equipment workbook (assumptions sheet, BOQ) follow it. Checked by LibreOffice recalculation of the breaker and CT workbook with a 100 A limit (1120 cells, 0 differences; one sample motor, 90 kW on 200 A, changed from MPCB to MCCB).
+
+With the default 100 A the PMCC sample changes: a 90 kW motor on a 200 A breaker is now a thermal-magnetic MCCB (was MPCB 200 A). A cleared value is kept as "no limit" for the browser tab.
