@@ -45,8 +45,8 @@ function assumptionRows(model: SldModel, a: MccAssumptions) {
     ["mccb630", "Take 630 A as MCCB (1 = yes, 0 = no)", a.mccb630 ? 1 : 0, "0: 400 to 630 A is a 630 A EDO ACB.", "0"],
     ["tmKw", "Thermal-magnetic MCCB for motors from (kW)", model.basis.thermalMagneticMccbFromKw, "Below this a motor feeder has an MPCB.", "0"],
     ["mpcbMax", "Largest MPCB rating (A; 0 = no limit)", model.basis.mpcbMaxA ?? 0, "A motor below the kW limit whose breaker is larger gets a thermal-magnetic MCCB. 0: no limit given yet.", "0"],
-    ["motorPoles", "Poles, motor feeder", model.basis.motorPoles, "", "0"],
-    ["feederPoles", "Poles, other outgoing feeder", model.basis.feederPoles, "", "0"],
+    ["motorPoles", "Poles, motor feeder (MPCB / MCCB)", model.basis.motorPoles, "A motor ACB is 4P (feeder poles).", "0"],
+    ["feederPoles", "Poles, other outgoing feeder and every ACB", model.basis.feederPoles, "", "0"],
     ["startDol", "Starting current / full-load current, DOL", model.basis.startingMultiple.DOL, "", "0.00"],
     ["startSd", "Starting current / full-load current, star-delta", model.basis.startingMultiple["Star-delta"], "", "0.00"],
     ["startSs", "Starting current / full-load current, soft starter", model.basis.startingMultiple["Soft starter"], "User's choice: to be checked with the vendor.", "0.00"],
@@ -178,7 +178,7 @@ export function buildBreakerCtWorkbook(model: SldModel, a: MccAssumptions = DEFA
     put("device", { formula: `IF(${f("kind")}="","",IF(${f("kind")}="REVIEW","REVIEW",IF(${f("kind")}="EDO ACB","EDO ACB",IF(${f("type")}="DOL",IF(ISNUMBER(${f("kw")}),IF(OR(${f("kw")}>=${A("tmKw")},AND(${A("mpcbMax")}>0,N(${f("rating")})>${A("mpcbMax")})),"MCCB","MPCB"),"MCCB"),"MCCB"))))`, result: dev });
     const rel = block || typeof des !== "number" || x.breaker.kind === "REVIEW" ? "" : p.release;
     put("release", { formula: `IF(OR(${f("kind")}="",${f("kind")}="REVIEW",${f("type")}="BLOCK"),"",IF(OR(${f("kind")}="EDO ACB",${f("type")}<>"DOL"),"Electronic LSIG","Thermal-magnetic"))`, result: rel });
-    put("poles", { formula: `IF(${f("release")}="","",IF(${f("type")}="DOL",${A("motorPoles")},${A("feederPoles")}))`, result: rel ? p.poles : "" });
+    put("poles", { formula: `IF(${f("release")}="","",IF(AND(${f("type")}="DOL",${f("device")}<>"EDO ACB"),${A("motorPoles")},${A("feederPoles")}))`, result: rel ? p.poles : "" });
     const ctp = block || typeof ratingNum !== "number" ? "" : p.ctPrimaryA ?? "to be defined";
     put("ctp", { formula: `IF(OR(${f("type")}="BLOCK",NOT(ISNUMBER(${f("rating")}))),"",IF(${f("rating")}<${A("ctMin")},"to be defined",INDEX(${CT},COUNTIF(${CT},"<"&${f("rating")})+1)))`, result: ctp });
     put("ctr", { formula: `IF(ISNUMBER(${f("ctp")}),${f("ctp")}&"/"&${A("ctMeter")}&"/"&${A("ctProt")},${f("ctp")})`, result: typeof ctp === "number" ? p.ctRatio : ctp });
@@ -227,7 +227,7 @@ export function buildBreakerCtWorkbook(model: SldModel, a: MccAssumptions = DEFA
     ["Current", "Entered current wins; else kW x 1000 / (sqrt(3) x V x pf [x efficiency for DOL, star-delta and soft-starter motors]). VFD: pf 0.9, no efficiency; VFD input current to be checked with the manufacturer."],
     ["Design current", "Current x the multiplier on the Assumptions sheet (1.25). PMCC/IMCC block feeders are taken at their stated current."],
     ["Breaker", "Design current up to the largest MCCB: next MCCB rating. Above it: 630 A EDO ACB up to 630 A, then the next standard ACB; above 4000 A: REVIEW."],
-    ["Device and release", "Motors (DOL, star-delta, soft starter), 3P: MPCB below 100 kW, thermal-magnetic MCCB from 100 kW; an ACB (any size) has electronic LSIG. VFD input and other feeders: MCCB with electronic LSIG, 4P."],
+    ["Device and release", "Motors (DOL, star-delta, soft starter): MPCB below 100 kW, thermal-magnetic MCCB from 100 kW (3P); an ACB (any size, motors included) has electronic LSIG and is 4P. VFD input and other feeders: MCCB with electronic LSIG, 4P."],
     ["CT", "Primary = smallest standard primary not below the breaker rating (list on the Assumptions sheet); secondaries 1 A metering and 1 A protection; metering class 0.5, protection class 5P20. The list starts at 100 A; there is no 3600 A primary (4000 A is used)."],
     ["Relay", "Every feeder has the same device, a motor protection relay on PROFINET (connected through the PROFINET switch to the PLC). On motors its protection and current output are used; on VFD feeders and other feeders it only measures current and sends it to the PLC."],
     ["Starting current", "Full-load current x the multiple (DOL 6, star-delta 2.5, soft starter 1.5). Informative: no starting voltage drop is calculated."],

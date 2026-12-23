@@ -65,10 +65,10 @@ describe("SLD model (hand-calculated)", () => {
     const small = f.find((x) => x.description === "Small")!;
     expect(small.tag).toBe("M-1");
     expect(small.protection).toMatchObject({ device: "MPCB", release: "Thermal-magnetic", poles: 3 });
-    const big = f.find((x) => x.description === "Big")!; // 250 kW: 250000 / 574.32 = 435.3 A, design 544 A -> 630 A EDO ACB with LSIG, 3P (motor)
+    const big = f.find((x) => x.description === "Big")!; // 250 kW: 250000 / 574.32 = 435.3 A, design 544 A -> 630 A EDO ACB with LSIG, 4P (a motor ACB is 4P)
     expect(big.starter).toBe("Soft starter");
     expect(big.starting!.multiple).toBe(1.5);
-    expect(big.protection).toMatchObject({ device: "EDO ACB", release: "Electronic LSIG", poles: 3 });
+    expect(big.protection).toMatchObject({ device: "EDO ACB", release: "Electronic LSIG", poles: 4 });
     const sd = f.find((x) => x.description === "SD")!;
     expect(sd.starter).toBe("Star-delta");
     expect(sd.starting!.multiple).toBe(2.5);

@@ -25,7 +25,7 @@ export const DESIGN_BASIS = {
   mpcbMaxA: 100,
   /** A DOL motor above this size (kW) is taken as a soft-starter motor when no starter method is given (as the BOM does). */
   softStarterAboveKw: 200,
-  /** Motor feeders are 3P, all other outgoing feeders 4P (user). */
+  /** Motor MPCB / MCCB feeders are 3P; every other outgoing feeder and every ACB (motor ACBs included) is 4P (user). */
   motorPoles: 3,
   feederPoles: 4,
   /** CT: primary / metering secondary / protection secondary, with classes (user). */
