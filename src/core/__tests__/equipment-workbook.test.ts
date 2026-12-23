@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_OPTIONS, buildSld, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
-import { profinetSwitches, profinetUsablePorts, sanitizeDesignBasis } from "..";
+import { profinetSparePorts, profinetSwitches, profinetUsablePorts, sanitizeDesignBasis } from "..";
 import { buildEquipmentWorkbook, equipmentLines, equipmentWorkbookBuffer } from "../equipment-workbook";
 
 const row = (o: Partial<RawLoadRow>): RawLoadRow => ({ rowNumber: 2, description: "x", type: "", voltageV: 433, status: "W", ...o });
@@ -42,22 +42,25 @@ describe("panel schedule, equipment schedule and BOQ", () => {
     expect(l.some((x) => x.category === "CT" && x.feeder === "Small pump")).toBe(false);
   });
 
-  it("PROFINET switches: relays of a set / usable ports (24 less 20 % spare, rounded down, less 2 uplinks = 17), rounded up, per set", () => {
-    expect(profinetUsablePorts()).toBe(17); // floor(24 x 0.8 = 19.2) = 19, less 2
-    expect([0, 1, 17, 18, 34, 35].map((n) => profinetSwitches(n))).toEqual([0, 1, 1, 2, 2, 3]);
-    const small = sanitizeDesignBasis({ profinetSwitch: { ports: 8, sparePct: 25, uplinkPorts: 1 } }); // floor(6) - 1 = 5
-    expect(profinetUsablePorts(small)).toBe(5);
-    expect(profinetSwitches(11, small)).toBe(3);
-    expect(sanitizeDesignBasis({ profinetSwitch: { ports: 1, sparePct: 150 } }).profinetSwitch).toEqual({ ports: 24, sparePct: 20, uplinkPorts: 2 });
+  it("PROFINET switches: (relays + 15 % spare rounded up) / 24 ports, rounded up, per set", () => {
+    expect(profinetUsablePorts()).toBe(24);
+    expect(profinetSparePorts(60)).toBe(9); // 60 x 15 % = 9.0, not rounded up to 10
+    expect(profinetSparePorts(61)).toBe(10); // 9.15 -> 10
+    expect(profinetSwitches(60)).toBe(3); // 60 + 9 = 69 ports: 24 + 24 + 12 relays on 3 switches (the user's example)
+    expect([0, 1, 20, 21, 41, 42].map((n) => profinetSwitches(n))).toEqual([0, 1, 1, 2, 2, 3]); // 20+3=23; 21+4=25; 41+7=48 (exactly 2 switches); 42+7=49 (a third switch)
+    const small = sanitizeDesignBasis({ profinetSwitch: { ports: 8, sparePct: 25, uplinkPorts: 1 } }); // 7 usable
+    expect(profinetUsablePorts(small)).toBe(7);
+    expect(profinetSwitches(11, small)).toBe(2); // 11 + 3 spare = 14 ports / 7
+    expect(sanitizeDesignBasis({ profinetSwitch: { ports: 1, sparePct: 150 } }).profinetSwitch).toEqual({ ports: 24, sparePct: 15, uplinkPorts: 0 });
     const m = model();
     const l = equipmentLines(m);
     const relays = qty(l, "Relay");
     expect(relays).toBe(5);
-    expect(qty(l, "PROFINET switch")).toBe(m.sets.length * 1); // 5 relays in the one set: 1 switch
+    expect(qty(l, "PROFINET switch")).toBe(m.sets.length * 1); // 5 relays + 1 spare in the one set: 1 switch
     const wb = buildEquipmentWorkbook(m);
     const das = wb.getWorksheet("Design assumptions")!;
-    expect(das.getCell("B5").value).toBe(24); expect(das.getCell("B6").value).toBe(20); expect(das.getCell("B7").value).toBe(2);
-    expect(val(das.getCell("B8"))).toBe(17);
+    expect(das.getCell("B5").value).toBe(24); expect(das.getCell("B6").value).toBe(15); expect(das.getCell("B7").value).toBe(0);
+    expect(val(das.getCell("B8"))).toBe(24);
     const eq = wb.getWorksheet("Equipment schedule")!;
     let formula = "";
     eq.eachRow((r, n) => { if (n >= 5 && r.getCell(5).value === "PROFINET switch") formula = (r.getCell(8).value as { formula: string }).formula; });
