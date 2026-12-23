@@ -22,16 +22,20 @@ describe("breaker selection", () => {
     expect(label(400)).toBe("400 A MCCB");
   });
 
-  it("450 A -> engineering review, not an undersized 400 A MCCB (unless 630 A is taken as an MCCB)", () => {
+  it("400 to 630 A -> 630 A EDO ACB (no engineering review gap any more); a 630 A MCCB only when taken as such", () => {
     const s = selectBreaker(450);
-    expect(s).toMatchObject({ kind: "REVIEW", status: "review" });
-    expect(s.ratingA).toBeUndefined();
-    expect(s.message).toMatch(/engineering review/i);
-    expect(selectBreaker(400.5).kind).toBe("REVIEW");
-    expect(selectBreaker(499.9).kind).toBe("REVIEW");
+    expect(s).toMatchObject({ kind: "EDO ACB", ratingA: 630, status: "ok" });
+    expect(label(400.5)).toBe("630 A EDO ACB");
+    expect(label(499.9)).toBe("630 A EDO ACB");
     expect(label(450, { mccb630: true })).toBe("630 A MCCB");
     expect(label(630, { mccb630: true })).toBe("630 A MCCB");
     expect(label(631, { mccb630: true })).toBe("1000 A EDO ACB");
+  });
+
+  it("a threshold set above 400 A (workbook Notes sheet) still leaves the gap to engineering review", () => {
+    const s = selectBreaker(450, { acbThresholdA: 500 });
+    expect(s).toMatchObject({ kind: "REVIEW", status: "review" });
+    expect(s.message).toMatch(/engineering review/i);
   });
 
   it("500 A and 620 A -> 630 A EDO ACB (the default for a 630 A feeder)", () => {
@@ -193,7 +197,7 @@ describe("the workbook", () => {
 describe("rows for the page", () => {
   const sheet = [
     ["Description", "Type", "Amps rating (A)", "kW rating (kW)", "Voltage level (V)"],
-    ["Pump", "DOL", null, 185, 433], // 378.9 A calculated, design 473.6 A: review
+    ["Pump", "DOL", null, 185, 433], // 378.9 A calculated, design 473.6 A: 630 A EDO ACB
     ["Fan", "VFD", null, 200, 433], // 305.5 A, design 381.8 A: 400 A MCCB
     ["Crusher", "DOL", null, 315, 433], // 665.2 A, design 831.4 A: 1000 A EDO ACB
     ["Dosing", "DOL", 180, null, 433], // entered 180 A, design 225 A: 250 A MCCB
@@ -205,7 +209,7 @@ describe("rows for the page", () => {
   it("matches the workbook rules, row by row", () => {
     expect(r.errors).toEqual([]);
     expect(r.rows.map((x) => breakerLabel(x.breaker))).toEqual([
-      "Engineering review required", "400 A MCCB", "1000 A EDO ACB", "250 A MCCB", "1000 A EDO ACB", "Engineering review required",
+      "630 A EDO ACB", "400 A MCCB", "1000 A EDO ACB", "250 A MCCB", "1000 A EDO ACB", "Engineering review required",
     ]);
     expect(r.rows[0].current.designA).toBeCloseTo(473.6, 1);
     expect(r.rows[3].current.source).toBe("Entered current");
@@ -220,7 +224,7 @@ describe("rows for the page", () => {
   });
 
   it("summary counts, with the row that has no data counted as missing, not as review", () => {
-    expect(r.summary).toEqual({ loads: 6, mccb: 2, acb: 2, review: 1, missing: 1, verify: 2 });
+    expect(r.summary).toEqual({ loads: 6, mccb: 2, acb: 3, review: 0, missing: 1, verify: 2 });
   });
 
   it("a sheet without the required columns gives an error and no rows", () => {

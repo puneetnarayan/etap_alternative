@@ -22,7 +22,7 @@ Added columns: load type, voltage, kW and rated current as read; calculation vol
 - `I = kW × 1000 / (√3 × V × PF)`; DOL motors in kW also ÷ efficiency (kW taken as motor output). PF: general feeder 0.7, DOL 0.7, VFD 0.9. Efficiency is a **provisional 93 %**, editable on the Notes sheet and per row. The 433 V level is calculated at 433 V, as in the transformer tool (editable).
 - A valid rated current (the Amps column) is used in preference to a calculation. Missing kW / voltage / DOL efficiency leaves the calculated cells blank and the notes say what is missing; no zeros.
 - `Design Current = Current used × 1.25` (editable screening factor, not a final device rating).
-- Breaker: up to 400 A → next of 32, 63, 100, 160, 250, 400 A MCCB; above 400 A and below 500 A → **engineering review** (no undersized 400 A MCCB); 500 A to 630 A → 630 A EDO ACB; above 630 A → 800 / 1000 / 1250 A EDO ACB flagged for verification; above 1250 A → review. A 630 A MCCB is never selected.
+- Breaker: up to 400 A → next of 32, 63, 100, 160, 250, 400 A MCCB; above 400 A up to 630 A → **630 A EDO ACB** (the 400 to 500 A band was engineering review before; changed on the user's instruction); above 630 A → 800 / 1000 / 1250 A EDO ACB flagged for verification; above 1250 A → review. A 630 A MCCB is selected only when the Notes switch "630 A as MCCB" is 1.
 - Incomer columns are filled only for rows whose description contains "incomer". Where such a row is an 800 A rating, it is standardised to a **1000 A EDO ACB** (only there; other 800 A values are not converted). Incomers are not sized from the sum of feeder ratings.
 - CT ratio only on incomer rows: smallest standard primary not below the incomer rating, `/5 A`, indicative. Not assigned to motor feeders.
 - Everything is preliminary and needs engineering approval; the Notes sheet lists the final checks.
@@ -31,5 +31,5 @@ Added columns: load type, voltage, kW and rated current as read; calculation vol
 - The efficiency is applied to **DOL** motors only (the brief names DOL for it). The transformer tool applies 95 % to VFD motors too, so VFD currents here are not comparable with its VFD kVA.
 - Overload relay setting = the motor current used (DOL only); VFD blank (set in the drive).
 - Cable design current = design current.
-- Between 400 A and 500 A is review for feeders and incomers alike. A 630 A–800 A requirement picks an 800 A ACB (the 800 → 1000 A standardisation is applied only to an existing 800 A ACB incomer, as the brief says).
+- From 400 A (above the largest MCCB) a 630 A EDO ACB is the starting standard, for feeders and incomers alike. The ACB threshold on the Notes sheet (default 400 A) can be raised: the gap up to it is then engineering review again. A 630 A–800 A requirement picks an 800 A ACB (the 800 → 1000 A standardisation is applied only to an existing 800 A ACB incomer, as the brief says).
 - Verified: formulas recalculated in LibreOffice match the TypeScript rules for the sample; the file has not been opened in desktop Excel here.

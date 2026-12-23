@@ -77,7 +77,7 @@ const COLS: Col[] = [
   { key: "usedI", header: "Current used (A)", kind: "calc", width: 11, format: "#,##0", comment: "Entered current when valid, otherwise the calculated current." },
   { key: "src", header: "Current source", kind: "calc", width: 15 },
   { key: "design", header: "Design Current (A)", kind: "calc", width: 11, format: "#,##0", comment: "Design Current = Current used x multiplier (1.25 on the Notes sheet). A screening factor only, not a final protective-device rating." },
-  { key: "protType", header: "Feeder Protection Type", kind: "select", width: 17, comment: "Preliminary. Design current up to 400 A: MCCB. 400 to 500 A: engineering review (or a 630 A MCCB if the Notes sheet says so). 500 A and above: EDO ACB." },
+  { key: "protType", header: "Feeder Protection Type", kind: "select", width: 17, comment: "Preliminary. Design current up to 400 A: MCCB. 400 to 630 A: 630 A EDO ACB (or a 630 A MCCB if the Notes sheet says so). Above 630 A: the next EDO ACB." },
   { key: "protRating", header: "Indicative Feeder Breaker Rating (A)", kind: "select", width: 13, format: "#,##0", comment: "MCCB: 6, 10, 16, 25, 32, 50, 63, 100, 125, 160, 200, 250, 400 A (630 A if chosen). EDO ACB: 630, 1000, 1250, 1600, 2000, 2500, 3200, 4000 A (630 to 800 A is built as 1000 A). Blank when engineering review is required." },
   { key: "selected", header: "Selected Breaker (MCCB / EDO ACB)", kind: "select", width: 22, comment: "Preliminary selection. Engineering approval required before procurement." },
   { key: "relay", header: "Overload Relay Setting (A)", kind: "select", width: 12, format: "#,##0.0", comment: "Indicative: DOL motors only, at the motor current used. VFD overload protection is set in the drive. Confirm against the nameplate." },
@@ -282,8 +282,8 @@ function buildNotes(ws: ExcelJS.Worksheet, a: MccAssumptions) {
     ["Motor efficiency (provisional)", a.efficiency, "DOL motors given in kW (kW taken as motor output). Provisional 93%: not a confirmed value. Overwrite per row in the Load list if known.", "0%"],
     ["Design current multiplier", a.designMultiplier, "Design Current = Current used x multiplier. Screening factor only.", "0.00"],
     ["Calculation voltage for the 433 V level (V)", a.calcVoltage433, "Line voltage used in the current formula for 433 V loads (other voltages are used as given).", "#,##0"],
-    ["ACB threshold (A)", ACB_THRESHOLD_A, "Design current at or above this: 630 A EDO ACB (or larger ACB). Between 400 A and this value: engineering review.", "#,##0"],
-    ["630 A as MCCB instead of ACB (1 = yes, 0 = no)", a.mccb630 ? 1 : 0, "1: a requirement between 400 A and 630 A is a 630 A MCCB (customer preference). 0: it is an EDO ACB from 500 A, with engineering review between 400 and 500 A.", "0"],
+    ["ACB threshold (A)", ACB_THRESHOLD_A, "Design current at or above this: 630 A EDO ACB (or larger ACB). Between 400 A and this value (only if the threshold is raised above 400 A): engineering review.", "#,##0"],
+    ["630 A as MCCB instead of ACB (1 = yes, 0 = no)", a.mccb630 ? 1 : 0, "1: a requirement between 400 A and 630 A is a 630 A MCCB (customer preference). 0: it is a 630 A EDO ACB from 400 A (engineering review only if the threshold above is raised).", "0"],
   ];
   rows.forEach(([name, value, use, fmt], i) => {
     const r = 4 + i;
@@ -309,8 +309,8 @@ function buildNotes(ws: ExcelJS.Worksheet, a: MccAssumptions) {
     ["Breaker ratings", [
       "MCCB / MPCB / MCB ratings (the BOM list plus 32 and 63 A): 6, 10, 16, 25, 32, 50, 63, 100, 125, 160, 200, 250 and 400 A. A 630 A feeder may be an MCCB or an EDO ACB as the customer prefers (setting above). The device class per rating is to be defined later.",
       "Standard ACB ratings: 630, 800, 1000, 1250, 1600, 2000, 2500, 3200 and 4000 A. A 630 to 800 A requirement is built as a 1000 A ACB; the 800 A sheets are kept for later use.",
-      "Design current up to 400 A: next MCCB rating in the list. 500 A and above: 630 A EDO ACB up to 630 A, then the next standard ACB (1000 / 1250 / 1600 / 2000 / 2500 / 3200 / 4000 A) flagged for engineering verification. Above 4000 A: engineering review.",
-      "Between 400 A and 500 A: no breaker is selected. The row says 'Engineering review required' because MCCBs stop at 400 A and the ACB starts at 500 A; an undersized 400 A MCCB is never chosen silently.",
+      "Design current up to 400 A: next MCCB rating in the list. Above 400 A: 630 A EDO ACB up to 630 A, then the next standard ACB (1000 / 1250 / 1600 / 2000 / 2500 / 3200 / 4000 A) flagged for engineering verification. Above 4000 A: engineering review.",
+      "Between 400 A and 630 A a 630 A EDO ACB is selected (the former 400 to 500 A gap is closed on the user's instruction). 'Engineering review required' appears only when the threshold on the Notes sheet is raised above 400 A, or the current is above 4000 A; an undersized 400 A MCCB is never chosen silently.",
       "A load that exceeds the selected breaker is never capped silently; it is flagged.",
     ]],
     ["Incomer and CT", [

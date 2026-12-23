@@ -51,10 +51,10 @@ describe("unique BOM items (type + rating)", () => {
     expect(items[0].action).toMatch(/225 kW or 315 kW/);
   });
 
-  it("a load without a breaker (engineering review) is an item with an action, not a guess", () => {
-    const items = bomItems(mccRows(sheetOf([["Pump", "DOL", null, 185, 433]])).rows); // 474 A design: 400 to 500 A band
-    expect(items[0]).toMatchObject({ breaker: "", sheets: [] });
-    expect(items[0].action).toMatch(/engineering review/);
+  it("a 400 to 500 A design current is a 630 A EDO ACB, which has no BOM sheet for a DOL motor: an item with an action, not a guess", () => {
+    const items = bomItems(mccRows(sheetOf([["Pump", "DOL", null, 185, 433]])).rows); // 474 A design: 630 A EDO ACB
+    expect(items[0]).toMatchObject({ breaker: "630 A EDO ACB", sheets: [] });
+    expect(items[0].action).toBe("No sheet for a DOL motor feeder on a 630 A EDO ACB");
     const asMccb = bomItems(mccRows(sheetOf([["Pump", "DOL", null, 185, 433]]), { ...DEFAULT_MCC_ASSUMPTIONS, mccb630: true }).rows);
     expect(asMccb[0]).toMatchObject({ breaker: "630 A MCCB", sheets: ["DOL < 75KW"] });
   });

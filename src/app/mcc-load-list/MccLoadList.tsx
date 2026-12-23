@@ -51,7 +51,7 @@ export default function MccLoadList() {
           <label>Voltage used for 433 V loads (V) <input style={{ width: 60 }} value={text.calcVoltage433} onChange={(e) => edit("calcVoltage433", 0, 1000)(e.target.value)} /></label>
         </div>
         <p style={{ margin: "4px 0", fontSize: 14 }}>
-          The workbook uses the same values (on its Notes sheet). Rules: MCCB 6 / 10 / 16 / 25 / 32 / 50 / 63 / 100 / 125 / 160 / 200 / 250 / 400 A; 630 A as MCCB or ACB; EDO ACB from 500 A up to 4000 A; 400 to 500 A engineering review unless 630 A is taken as MCCB. A rated current in the load list is used in preference to kW.
+          The workbook uses the same values (on its Notes sheet). Rules: MCCB 6 / 10 / 16 / 25 / 32 / 50 / 63 / 100 / 125 / 160 / 200 / 250 / 400 A; 630 A as MCCB or ACB; above 400 A a 630 A EDO ACB (unless 630 A is taken as MCCB), larger ACBs up to 4000 A. A rated current in the load list is used in preference to kW.
         </p>
       </fieldset>
       {result && <Results result={result} />}
