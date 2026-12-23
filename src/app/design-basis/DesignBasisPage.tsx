@@ -6,6 +6,7 @@ import {
   type DesignBasisSettings,
 } from "@/core";
 import { useShell } from "../AppShell";
+import { Tabs, useTab } from "../chrome";
 
 const BORDER = `1px solid ${REPORT_COLORS.border}`;
 const th = { padding: "4px 8px", border: BORDER, background: REPORT_COLORS.header, color: "#000", fontWeight: "bold" as const, textAlign: "center" as const };
@@ -67,7 +68,10 @@ const Table = ({ title, children }: { title: string; children: ReactNode }) => (
 );
 
 export default function DesignBasisPage() {
-  const { assumptions: a, setAssumptions, basis: b, setBasis } = useShell();
+  const { view, assumptions: a, setAssumptions, basis: b, setBasis } = useShell();
+  const [ctab, setCtab] = useTab("design-basis", ["system", "starters", "breakers", "ct", "incomer", "cables"] as const, "system"); // view C: tabs
+  // View C shows one group at a time; the others are only hidden, so what is typed stays.
+  const vis = (t: typeof ctab) => ({ display: view !== "c" || ctab === t ? "block" : "none" });
   const [resetKey, setResetKey] = useState(0);
   const set = (patch: Partial<DesignBasisSettings>) => setBasis(sanitizeDesignBasis({ ...b, ...patch }));
   const rule = Object.entries(b.incomerAcbByKva).map(([k, v]) => [Number(k), v] as const).sort((x, y) => x[0] - y[0]);
@@ -81,7 +85,14 @@ export default function DesignBasisPage() {
       <p>
         <button type="button" onClick={() => { setAssumptions(DEFAULT_MCC_ASSUMPTIONS); setBasis(DEFAULT_DESIGN_BASIS); setResetKey((k) => k + 1); }}>Reset all to the project defaults</button>
       </p>
+      {view === "c" && (
+        <Tabs
+          tabs={[{ key: "system", label: "System and motors" }, { key: "starters", label: "Starters" }, { key: "breakers", label: "Breakers" }, { key: "ct", label: "CT, PROFINET, spare runs" }, { key: "incomer", label: "Incomer ACB" }, { key: "cables", label: "Cables (not used yet)" }]}
+          value={ctab} onChange={setCtab}
+        />
+      )}
 
+      <div style={vis("system")}>
       <Table title="System, motors and design current">
         <Row label="Design voltage for the 433 V level (V)" note="Currents of 433 V loads are calculated at this voltage (415 V design). The transformer label follows it. Other voltage levels use the voltage given.">
           <Num label="Design voltage" value={a.calcVoltage433} min={1} max={1000} onChange={(v) => setAssumptions({ ...a, calcVoltage433: v })} />
@@ -95,14 +106,18 @@ export default function DesignBasisPage() {
         <Row label="General feeder power factor" note="Feeders given in kW only, and the PMCC/IMCC block feeders in the schedules (assumed)."><Num label="Feeder pf" value={a.pfGeneral} min={0.01} max={1} onChange={(v) => setAssumptions({ ...a, pfGeneral: v })} /></Row>
         <Row label="Design current multiplier" note="Design current = current x multiplier (1.25, confirmed; not applied to the PMCC/IMCC block feeders)."><Num label="Design multiplier" value={a.designMultiplier} min={0.5} max={3} onChange={(v) => setAssumptions({ ...a, designMultiplier: v })} /></Row>
       </Table>
+      </div>
 
+      <div style={vis("starters")}>
       <Table title="Starters">
         <Row label="Starting current / full-load current, DOL"><Num label="Starting multiple DOL" value={b.startingMultiple.DOL} min={1} max={12} onChange={(v) => set({ startingMultiple: { ...b.startingMultiple, DOL: v } })} /></Row>
         <Row label="Starting current / full-load current, star-delta"><Num label="Starting multiple star-delta" value={b.startingMultiple["Star-delta"]} min={1} max={12} onChange={(v) => set({ startingMultiple: { ...b.startingMultiple, "Star-delta": v } })} /></Row>
         <Row label="Starting current / full-load current, soft starter" note="1.5 x is the user's choice: to be checked with the vendor."><Num label="Starting multiple soft starter" value={b.startingMultiple["Soft starter"]} min={1} max={12} onChange={(v) => set({ startingMultiple: { ...b.startingMultiple, "Soft starter": v } })} /></Row>
         <Row label="Soft starter above (kW)" note="A DOL motor above this size is taken as a soft-starter motor when the load list gives no starter method (SLD, BOM)."><Num label="Soft starter above kW" value={b.softStarterAboveKw} min={0.1} max={10000} onChange={(v) => set({ softStarterAboveKw: v })} /></Row>
       </Table>
+      </div>
 
+      <div style={vis("breakers")}>
       <Table title="Breakers and protection">
         <Row label="Thermal-magnetic MCCB for motors from (kW)" note="Below this a motor feeder has an MPCB."><Num label="Thermal-magnetic from kW" value={b.thermalMagneticMccbFromKw} min={0.1} max={10000} onChange={(v) => set({ thermalMagneticMccbFromKw: v })} /></Row>
         <Row label="Largest MPCB rating (A)" note="Blank = no limit. Project default 100 A. A motor below the limit above whose breaker is larger gets a thermal-magnetic MCCB, with a note.">
@@ -121,7 +136,9 @@ export default function DesignBasisPage() {
         <Row label="MCCB ratings (A)" note="Fixed list."><span>{MCCB_RATINGS_A.join(", ")}</span></Row>
         <Row label="EDO ACB ratings (A)" note="Fixed list; 800 A is built as 1000 A."><span>{ACB_RATINGS_A.join(", ")}</span></Row>
       </Table>
+      </div>
 
+      <div style={vis("ct")}>
       <Table title="Current transformers, PROFINET switches and spare runs">
         <Row label="CT metering secondary (A)"><Num label="CT metering secondary" value={b.ct.meteringSecondaryA} min={1} max={5} onChange={(v) => set({ ct: { ...b.ct, meteringSecondaryA: v } })} /></Row>
         <Row label="CT protection secondary (A)"><Num label="CT protection secondary" value={b.ct.protectionSecondaryA} min={1} max={5} onChange={(v) => set({ ct: { ...b.ct, protectionSecondaryA: v } })} /></Row>
@@ -132,8 +149,9 @@ export default function DesignBasisPage() {
         <Row label="PROFINET switch: spare ports (% of the relays)" note="Spare ports = this share of the relays of the set, rounded up."><Num label="Switch spare percent" value={b.profinetSwitch.sparePct} min={0} max={90} onChange={(v) => set({ profinetSwitch: { ...b.profinetSwitch, sparePct: v } })} /></Row>
         <Row label="Spare cable runs per outgoing" note="Provision in the outgoing panel, no cable connected (shown on the SLD)."><Num label="Spare runs" value={b.spareRuns} min={0} max={5} onChange={(v) => set({ spareRuns: Math.round(v) })} /></Row>
       </Table>
+      </div>
 
-      <section style={{ margin: "16px 0" }}>
+      <section style={{ margin: "16px 0", ...vis("incomer") }}>
         <h2 style={{ margin: "4px 0" }}>Incomer and bus coupler ACB by transformer rating</h2>
         <p style={{ margin: "2px 0 6px", fontSize: 13 }}>For the 433 / 415 V level. A rating not in the list (and any 690 V level) shows "to be provided".</p>
         <table style={{ borderCollapse: "collapse" }}>
@@ -155,7 +173,7 @@ export default function DesignBasisPage() {
         </table>
       </section>
 
-      <section style={{ margin: "16px 0" }}>
+      <section style={{ margin: "16px 0", ...vis("cables") }}>
         <h2 style={{ margin: "4px 0" }}>Recorded in the design basis, not used yet (cable sizing is pending)</h2>
         <table style={{ borderCollapse: "collapse" }}>
           <thead><tr><th style={th}>Parameter</th><th style={th}>Value</th></tr></thead>

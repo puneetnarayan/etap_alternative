@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 /** The layouts the user can switch between (buttons in the top bar). All of them show the same data. */
 export type ViewKey = "classic" | "a" | "b" | "c";
@@ -194,13 +194,34 @@ export function GuidedSidebar(p: {
   );
 }
 
-/** Tab bar (view C): active tab bold with a bottom accent; counts go in the label. */
+/** The selected tab of a page, remembered for this browser tab (as the load list is), so a reload keeps the place. */
+export function useTab<T extends string>(page: string, keys: readonly T[], initial: T): [T, (k: T) => void] {
+  const [tab, setTab] = useState<T>(initial);
+  useEffect(() => {
+    try {
+      const v = sessionStorage.getItem(`opd:tab:${page}`) as T | null;
+      if (v && keys.includes(v)) setTab(v);
+    } catch { /* storage blocked: start on the first tab */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return [tab, (k) => { setTab(k); try { sessionStorage.setItem(`opd:tab:${page}`, k); } catch { /* storage blocked */ } }];
+}
+
+/** Tab bar (view C): active tab bold with a bottom accent; counts go in the label. Arrow keys, Home and End move between tabs. */
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string }[]; value: T; onChange: (k: T) => void }) {
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = tabs.findIndex((t) => t.key === value);
+    const n = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+    if (n < 0) return;
+    e.preventDefault();
+    onChange(tabs[n].key);
+    (e.currentTarget.children[n] as HTMLElement).focus();
+  };
   return (
-    <div role="tablist" style={{ display: "flex", gap: 2, borderBottom: `1px solid ${pastel.line}`, margin: "6px 0 10px" }}>
+    <div role="tablist" onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: 2, borderBottom: `1px solid ${pastel.line}`, margin: "6px 0 10px" }}>
       {tabs.map((t) => (
-        <button key={t.key} type="button" role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)}
-          style={{ background: "transparent", border: "none", borderBottom: `3px solid ${value === t.key ? "#2a78d6" : "transparent"}`, borderRadius: 0, padding: "6px 14px", fontWeight: value === t.key ? 700 : 400, color: value === t.key ? "#0b0b0b" : "#898781" }}>
+        <button key={t.key} type="button" role="tab" aria-selected={value === t.key} tabIndex={value === t.key ? 0 : -1} onClick={() => onChange(t.key)}
+          style={{ background: "transparent", border: "none", borderBottom: `3px solid ${value === t.key ? "#2a78d6" : "transparent"}`, borderRadius: 0, padding: "6px 14px", fontWeight: value === t.key ? 700 : 400, color: value === t.key ? "#0b0b0b" : "#5f5d57" }}>
           {t.label}
         </button>
       ))}

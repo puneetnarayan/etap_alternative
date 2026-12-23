@@ -6,7 +6,7 @@ import {
   type BusResult, type ImccDesign, type OperatingState, type SwitchState,
 } from "@/core";
 import { useShell } from "../AppShell";
-import { Tabs } from "../chrome";
+import { Tabs, useTab } from "../chrome";
 
 const BORDER = `1px solid ${REPORT_COLORS.border}`;
 const th = { padding: "2px 6px", border: BORDER, background: REPORT_COLORS.header, color: "#000", fontWeight: "bold" as const, textAlign: "center" as const };
@@ -16,7 +16,7 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").r
 
 export default function ImccDesign() {
   const { view } = useShell();
-  const [ctab, setCtab] = useState<"boards" | "settings" | "feeders" | "input">("boards"); // view C: tabs
+  const [ctab, setCtab] = useTab("imcc", ["boards", "settings", "feeders", "input"] as const, "boards"); // view C: tabs
   const { pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA } = useShell();
   const [acbText, setAcbText] = useState(String(Math.round(acbMaxLoading * 100)));
   const [dragging, setDragging] = useState(false);
