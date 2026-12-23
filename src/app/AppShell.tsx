@@ -285,6 +285,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
           >
             <span aria-hidden>🗄️</span>{open && <span>MCC Load List / Breaker Selection</span>}
           </button>
+          <Link href="/sld" style={tab(pathname === "/sld", PMCC_ACTIVE, PMCC_BAR)} title="Single-line diagram of each set of transformers (one set per page, PDF download)" aria-current={pathname === "/sld" ? "page" : undefined}>
+            <span aria-hidden>📐</span>{open && <span>SLD</span>}
+          </Link>
           <Link href="/bom" onClick={() => setPendingDownload("bom")} style={tab(pathname === "/bom", PMCC_ACTIVE, PMCC_BAR)} title="BOM: click to open and download its Excel" aria-current={pathname === "/bom" ? "page" : undefined}>
             <span aria-hidden>📋</span>{open && <span>BOM</span>}
           </Link>

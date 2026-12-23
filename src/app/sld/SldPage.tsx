@@ -1,0 +1,127 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, REPORT_COLORS, buildSld, feederSchedule, fmtInt, fmtPct, parseLoadSheet, renderSetSvg, sizeTransformers,
+  type SizingOptions, type SldModel,
+} from "@/core";
+import { useShell } from "../AppShell";
+import { loadSizing } from "../sizingStore";
+import { buildSldPdf } from "./pdf";
+
+const BORDER = `1px solid ${REPORT_COLORS.border}`;
+const th = { padding: "2px 6px", border: BORDER, background: REPORT_COLORS.header, color: "#000", fontWeight: "bold" as const, textAlign: "center" as const, whiteSpace: "nowrap" as const };
+const td = { padding: "2px 6px", border: BORDER, textAlign: "center" as const };
+const BAD = "#b3261e";
+const FALLBACK: SizingOptions = { ...DEFAULT_OPTIONS, ratingsKva: [2000], mccFeeders: STANDARD_MCC_FEEDERS };
+const HEAD = ["Section", "Feeder", "Type", "kW", "Current (A)", "Design x1.25 (A)", "Breaker", "CT (indicative)", "Duty group", "Note"];
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export default function SldPage() {
+  const { loadList, assumptions } = useShell();
+  const parsed = useMemo(() => (loadList ? parseLoadSheet(loadList.sheet) : null), [loadList]);
+  const rows = parsed && parsed.errors.length === 0 ? parsed.rows : null;
+  const [stored, setStored] = useState<{ opts: SizingOptions; voltages: number[] } | null>(null);
+  const [voltage, setVoltage] = useState<number | null>(null);
+  const [standbyOn, setStandbyOn] = useState(false);
+  const [pdf, setPdf] = useState<{ kind: "idle" | "busy" | "done" | "error"; text?: string }>({ kind: "idle" });
+  useEffect(() => { setStored(loadSizing()); }, []);
+
+  const opts = stored?.opts ?? FALLBACK;
+  const levels = useMemo(() => {
+    const present = [...new Set((rows ?? []).map((r) => r.voltageV).filter((v): v is number => v !== undefined))].sort((a, b) => a - b);
+    const chosen = stored?.voltages?.filter((v) => present.includes(v)) ?? [];
+    return chosen.length > 0 ? chosen : present.includes(433) || present.length === 0 ? [433] : [present[0]];
+  }, [rows, stored]);
+  const V = voltage !== null && levels.includes(voltage) ? voltage : levels[0];
+
+  const model: SldModel | null = useMemo(() => {
+    if (!rows) return null;
+    // 690 V uses the 4000 kVA transformer only (the sizing page's own rule), whatever rating the page held.
+    const result = sizeTransformers(rows, V, opts);
+    return buildSld(result, rows, opts, { mcc: assumptions });
+  }, [rows, V, opts, assumptions]);
+
+  async function makePdf() {
+    if (!model) return;
+    setPdf({ kind: "busy" });
+    try {
+      const blob = await buildSldPdf(model, { fileName: loadList?.fileName ?? "", standbyOn });
+      const base = (loadList?.fileName ?? "load_list").replace(/\.xlsx$/i, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "load_list";
+      const name = `${base}_SLD_${V}V.pdf`;
+      downloadBlob(blob, name);
+      setPdf({ kind: "done", text: name });
+    } catch (e) {
+      setPdf({ kind: "error", text: `Could not create the PDF: ${(e as Error).message}` });
+    }
+  }
+
+  if (!loadList) return <p>No load list yet: add one at the top of the sidebar (.xlsx).</p>;
+  if (!rows) return <p role="alert" style={{ color: BAD }}>{parsed?.errors.join(" ")}</p>;
+  if (!model) return <p>No loads at {V} V, so there is nothing to draw.</p>;
+
+  return (
+    <div>
+      <p>
+        Load list: <b>{loadList.fileName}</b>.{" "}
+        {stored ? "Same settings as the Transformer sizing page." : "The Transformer sizing page has not been opened in this tab, so the default settings are used (2000 kVA, 80 % / 90 % limits)."}
+      </p>
+      <p style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center" }}>
+        {levels.length > 1 && levels.map((v) => (
+          <label key={v}><input type="radio" name="sld-voltage" checked={V === v} onChange={() => setVoltage(v)} /> {v} V</label>
+        ))}
+        <label title="Standby (S) feeders are always drawn but do not count in the sizing. ON: each section and set is re-checked with the standby feeders counted.">
+          <input type="checkbox" role="switch" checked={standbyOn} onChange={(e) => setStandbyOn(e.target.checked)} /> Standby feeders ON (check only)
+        </label>
+        <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy"}>Download PDF (one A3 page per set)</button>
+      </p>
+      <div aria-live="polite">
+        {pdf.kind === "busy" && <p>Preparing the PDF…</p>}
+        {pdf.kind === "done" && <p>✔ PDF downloaded: <b>{pdf.text}</b></p>}
+        {pdf.kind === "error" && <p role="alert" style={{ color: BAD }}>{pdf.text}</p>}
+      </div>
+      <p style={{ fontSize: 13 }}>
+        {model.transformers} x {fmtInt(model.ratingKva)} kVA = {model.layout.length} set{model.layout.length > 1 ? "s" : ""} of {[...new Set(model.layout)].join(" / ")}. Incomer ACB and bus coupler ACB ratings: <b>to be provided</b> (shown blank; CT ratios appear once they are given).
+        CT secondary 1 A. Feeder breakers follow the MCC rules (design current = current x {assumptions.designMultiplier}). {!model.fits && <b style={{ color: BAD }}>This combination does not fit within the limits (see the Transformer sizing page).</b>}
+        {model.standbyCount > 0 ? ` ${model.standbyCount} standby feeder${model.standbyCount > 1 ? "s are" : " is"} drawn on a different section from the working duty partner; they carry no load in the sizing.` : ""}
+      </p>
+      {model.notes.length > 0 && <ul style={{ fontSize: 13 }}>{model.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+
+      {model.sets.map((set) => {
+        const { svg, width } = renderSetSvg(model, set, { standbyOn });
+        const sched = feederSchedule(set);
+        return (
+          <section key={set.index} style={{ margin: "18px 0", border: BORDER, borderRadius: 8, padding: 8 }} aria-label={`SLD page ${set.index}`}>
+            <h2 style={{ margin: "4px 0" }}>Page {set.index} of {model.sets.length}: set {set.index}</h2>
+            <p style={{ margin: "2px 0 8px", fontSize: 13 }}>
+              {set.size} transformers, load {fmtInt(set.kva)} kVA of {fmtInt(set.capacityKva)} kVA capacity ({fmtPct((set.kva / set.capacityKva) * 100)} %)
+              {standbyOn && <> — with standby {fmtInt(set.kvaWithStandby)} kVA: <b style={{ color: set.withinLimitWithStandby ? "#1E7B34" : BAD }}>{set.withinLimitWithStandby ? "within the limits" : "OVER the limits"}</b></>}
+            </p>
+            <div style={{ overflowX: "auto", background: "#fff", border: BORDER }}>
+              <div style={{ minWidth: width }} dangerouslySetInnerHTML={{ __html: svg }} />
+            </div>
+            <details style={{ marginTop: 8 }}>
+              <summary>Feeder schedule of this set ({sched.length} feeders)</summary>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ borderCollapse: "collapse", marginTop: 4 }}>
+                  <thead><tr>{HEAD.map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                  <tbody>{sched.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} style={{ ...td, textAlign: j === 1 || j === 6 || j === 9 ? "left" : "center" }}>{c}</td>)}</tr>)}</tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
