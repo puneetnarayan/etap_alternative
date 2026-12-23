@@ -1,6 +1,6 @@
 import { ctPrimaryFor, currentFor, DEFAULT_MCC_ASSUMPTIONS, selectBreaker, type BreakerSelection, type MccAssumptions } from "./mcc-breaker";
 import { DEFAULT_DESIGN_BASIS, incomerRuleA, type DesignBasisSettings, type StarterMethod } from "./design-basis";
-import { parseStarter, protectionFor, startingCurrentA, starterFor, type Protection } from "./protection";
+import { parseStarter, protectionFor, startingCurrentA, starterFor, type Protection, RELAY, RELAY_USE_FEEDER } from "./protection";
 import {
   currentOf, displayCombos, setCapacityKva, sizeLoad, type ComboResult, type LoadType, type RawLoadRow, type Section, type SizedLoad,
   type SizingOptions, type SizingResult,
@@ -145,7 +145,7 @@ function blocksOf(loads: SizedLoad[], b: DesignBasisSettings): SldFeeder[] {
     return {
       description: `PMCC/IMCC feeders ${amps} A`, type: "BLOCK" as const, standby: false, ratedAmps: amps, currentA: amps, designA: amps, kva: e.kva, standbyKva: 0,
       breaker: selectBreaker(amps), note: `${e.n} listed, ${e.counted} counted`, qty: e.counted, listed: e.n,
-      protection: { ...protectionFor(undefined, undefined, selectBreaker(amps), b), ctRatio: undefined, ctPrimaryA: undefined, relay: "Feeder relay (current to PLC)" as const },
+      protection: { ...protectionFor(undefined, undefined, selectBreaker(amps), b), ctRatio: undefined, ctPrimaryA: undefined, relay: RELAY, relayUse: RELAY_USE_FEEDER },
     };
   });
 }

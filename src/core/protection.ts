@@ -25,6 +25,10 @@ export function starterFor(type: MccLoadType, kw: number | undefined, explicit?:
   return kw !== undefined && kw > b.softStarterAboveKw ? "Soft starter" : "DOL";
 }
 
+export const RELAY = "Motor protection relay (PROFINET)" as const;
+export const RELAY_USE_MOTOR = "Motor protection and current to PLC" as const;
+export const RELAY_USE_FEEDER = "Current measurement to PLC only" as const;
+
 export type ProtectionDevice = "MPCB" | "MCCB" | "EDO ACB" | "REVIEW";
 
 export interface Protection {
@@ -34,7 +38,10 @@ export interface Protection {
   releaseCode: "TM" | "LSIG" | "";
   poles: 3 | 4;
   /** Motor feeders carry a motor protection relay (current and protection); other feeders a relay giving current to the PLC. */
-  relay: "Motor protection relay" | "Feeder relay (current to PLC)";
+  /** Every feeder has the same device: a motor protection relay on PROFINET (design basis). */
+  relay: typeof RELAY;
+  /** Motors use its protection and current output; other feeders (and VFD feeders) use it only to measure current and send it to the PLC. */
+  relayUse: typeof RELAY_USE_MOTOR | typeof RELAY_USE_FEEDER;
   /** CT primary (A) / metering secondary / protection secondary, e.g. "400/1/1". Undefined below 100 A: the CT ladder starts at 100 A (to be defined). */
   ctRatio?: string;
   ctPrimaryA?: number;
@@ -53,22 +60,23 @@ const isMotor = (m: StarterMethod | undefined) => m !== undefined && m !== "VFD"
 export function protectionFor(starter: StarterMethod | undefined, kw: number | undefined, breaker: BreakerSelection, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): Protection {
   const motor = isMotor(starter);
   const base = { poles: (motor ? b.motorPoles : b.feederPoles) as 3 | 4, pending: ["LSIG settings", "Icu", "Ics"] as Protection["pending"] };
-  const relay: Protection["relay"] = motor ? "Motor protection relay" : "Feeder relay (current to PLC)";
+  const relay = RELAY;
+  const relayUse = motor ? RELAY_USE_MOTOR : RELAY_USE_FEEDER;
   const ratingA = breaker.ratingA;
   const ct = ratingA !== undefined && ratingA >= 100 ? ctPrimaryFor(ratingA) : undefined;
   const ctFields = ct ? { ctPrimaryA: ct, ctRatio: `${ct}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}` } : {};
-  if (breaker.kind === "REVIEW") return { ...base, device: "REVIEW", release: "", releaseCode: "", relay, note: breaker.message };
-  if (breaker.kind === "EDO ACB") return { ...base, ...ctFields, device: "EDO ACB", release: "Electronic LSIG", releaseCode: "LSIG", relay };
-  if (!motor) return { ...base, ...ctFields, device: "MCCB", release: "Electronic LSIG", releaseCode: "LSIG", relay };
+  if (breaker.kind === "REVIEW") return { ...base, device: "REVIEW", release: "", releaseCode: "", relay, relayUse, note: breaker.message };
+  if (breaker.kind === "EDO ACB") return { ...base, ...ctFields, device: "EDO ACB", release: "Electronic LSIG", releaseCode: "LSIG", relay, relayUse };
+  if (!motor) return { ...base, ...ctFields, device: "MCCB", release: "Electronic LSIG", releaseCode: "LSIG", relay, relayUse };
   if (kw === undefined) {
-    return { ...base, ...ctFields, device: "MCCB", release: "Thermal-magnetic", releaseCode: "TM", relay, note: "Motor kW not given: MPCB (below the thermal-magnetic MCCB limit) or MCCB to be confirmed" };
+    return { ...base, ...ctFields, device: "MCCB", release: "Thermal-magnetic", releaseCode: "TM", relay, relayUse, note: "Motor kW not given: MPCB (below the thermal-magnetic MCCB limit) or MCCB to be confirmed" };
   }
   const tooBigForMpcb = b.mpcbMaxA !== undefined && ratingA !== undefined && ratingA > b.mpcbMaxA;
   const mccb = kw >= b.thermalMagneticMccbFromKw || tooBigForMpcb;
   if (mccb && kw < b.thermalMagneticMccbFromKw) {
-    return { ...base, ...ctFields, device: "MCCB", release: "Thermal-magnetic", releaseCode: "TM", relay, note: `Breaker ${ratingA} A is above the MPCB maximum ${b.mpcbMaxA} A: thermal-magnetic MCCB` };
+    return { ...base, ...ctFields, device: "MCCB", release: "Thermal-magnetic", releaseCode: "TM", relay, relayUse, note: `Breaker ${ratingA} A is above the MPCB maximum ${b.mpcbMaxA} A: thermal-magnetic MCCB` };
   }
-  return { ...base, ...ctFields, device: mccb ? "MCCB" : "MPCB", release: "Thermal-magnetic", releaseCode: "TM", relay };
+  return { ...base, ...ctFields, device: mccb ? "MCCB" : "MPCB", release: "Thermal-magnetic", releaseCode: "TM", relay, relayUse };
 }
 
 /** Starting current (A) = full-load current x the starting multiple of the starter method; none for a VFD or a feeder. */

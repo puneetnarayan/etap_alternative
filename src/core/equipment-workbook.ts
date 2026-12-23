@@ -59,7 +59,7 @@ export function equipmentLines(model: SldModel): EquipmentLine[] {
           rating: f.breaker.ratingA ?? "", qty: 1, note: p.note ?? "",
         });
         if (f.ctPrimaryA) out.push({ ...base, category: "CT", spec: ct(f.ctPrimaryA), rating: f.ctPrimaryA, qty: 1, note: "" });
-        out.push({ ...base, category: "Relay", spec: p.relay, rating: "", qty: 1, note: "" });
+        out.push({ ...base, category: "Relay", spec: p.relay, rating: "", qty: 1, note: p.relayUse });
         if (f.type === "VFD") out.push({ ...base, category: "VFD", spec: "VFD", rating: "", qty: 1, note: "Size from the manufacturer's data" });
         else if (f.starter) out.push({ ...base, category: "Starter", spec: f.starter === "DOL" ? "DOL contactor" : f.starter === "Star-delta" ? "Star-delta starter" : f.starter === "Soft starter" ? "Soft starter" : f.starter, rating: "", qty: 1, note: "" });
         if (b.spareRuns > 0) out.push({ ...base, category: "Spare cable run", spec: "Spare run provision (no cable connected)", rating: "", qty: b.spareRuns, note: "" });

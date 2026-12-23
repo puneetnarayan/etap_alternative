@@ -165,7 +165,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
   const ly = height - 74;
   const legend = [
     `TM = thermal-magnetic release (motors: MPCB below ${model.basis.thermalMagneticMccbFromKw} kW${model.basis.mpcbMaxA ? ` up to ${model.basis.mpcbMaxA} A` : ""}, MCCB ${model.basis.thermalMagneticMccbFromKw} kW and above, ${model.basis.motorPoles}P); LSIG = electronic release (feeders, VFD input and ACBs; LSIG settings, Icu and Ics: pending fault data).`,
-    `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA} A = metering (class ${model.basis.ct.meteringClass}) / protection (class ${model.basis.ct.protectionClass}); MPR = motor protection relay (feeders: relay giving current to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.`,
+    `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA} A = metering (class ${model.basis.ct.meteringClass}) / protection (class ${model.basis.ct.protectionClass}); MPR = motor protection relay on PROFINET (on VFD feeders and other feeders it only measures current and sends it to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.`,
     "Dashed line beside a cable leg = spare run provision in the outgoing panel (no cable connected). Cable sizes: to be sized.",
   ];
   legend.forEach((t, i) => { g += text(34, ly + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
@@ -184,7 +184,7 @@ export function feederSchedule(set: SldSet): string[][] {
     return [
       sec.name, f.tag ?? "", f.description + (f.standby ? " (standby)" : ""), block ? "Block" : f.type, f.starter ?? "", f.ratedKw ? fmt(f.ratedKw) : "", fmt(f.currentA),
       block ? "" : fmt(f.designA), block ? "" : `${f.protection.device} ${f.protection.release}`.trim(), block ? "" : `${f.protection.poles}P`, breakerLabel(f.breaker),
-      f.protection.ctRatio ? `${f.protection.ctRatio} A` : block ? "" : "to be defined", block ? "" : f.protection.relay,
+      f.protection.ctRatio ? `${f.protection.ctRatio} A` : block ? "" : "to be defined", block ? "" : `${f.protection.relay}: ${f.protection.relayUse}`,
       f.starting ? `${fmt(f.starting.a)} A (${f.starting.multiple}x)` : "", f.group ?? "", [f.note, f.protection.note].filter(Boolean).join("; "),
     ];
   }));
