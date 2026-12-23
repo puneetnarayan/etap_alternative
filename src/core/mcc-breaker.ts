@@ -15,8 +15,8 @@ export const MCCB_RATINGS_A = [6, 10, 16, 25, 32, 50, 63, 100, 125, 160, 200, 25
 export const MCCB_630_A = 630;
 /** Standard ACB ratings (A). A 630 to 800 A requirement is built as a 1000 A ACB (800 A sheets are kept for later). */
 export const ACB_RATINGS_A = [630, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000] as const;
-/** From this requirement (A) upward a 630 A EDO ACB is the starting standard instead of an MCCB. */
-export const ACB_THRESHOLD_A = 500;
+/** Above the largest MCCB (400 A) a 630 A EDO ACB is the starting standard (400 to 630 A). A higher threshold can be set: the gap then needs engineering review. */
+export const ACB_THRESHOLD_A = 400;
 /** Standard CT primary currents (A), for indicative incomer CT ratios (secondary 1 A). */
 export const CT_PRIMARIES_A = [100, 150, 200, 250, 300, 400, 500, 600, 750, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000] as const;
 
