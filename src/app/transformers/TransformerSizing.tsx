@@ -8,6 +8,7 @@ import {
   type Candidate, type ComboResult, type RawLoadRow, type SizingOptions, type SizingResult,
 } from "@/core";
 import { useShell } from "../AppShell";
+import { saveSizing } from "../sizingStore";
 
 // Tables follow the Excel report: light orange headers, thin borders, numbers and percentages centred,
 // green / red for within / over a limit, pastels for W, S, DOL, VFD and Feeder.
@@ -145,6 +146,9 @@ export default function TransformerSizing() {
     diversityFactor: num(diversity, 1, 0, 2),
     motorLoadFactor: num(motorLf, 100, 0, 150) / 100,
   }), [eff, pfDol, pfVfd, pfFeeder, allowedRating, combination, normalLim, oneOutLim, withMcc, calcV433, diversity, motorLf, feederRows]);
+
+  // The SLD page draws the combination found here: it reads these settings.
+  useEffect(() => { saveSizing({ opts, voltages: selected.map((t) => t.secondaryV) }); }, [opts, effective]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One run per selected voltage level. When the chosen rating cannot carry a level's load even with the
   // maximum number of transformers, find what would (any standard rating).
@@ -577,8 +581,8 @@ function Combo({ combo: c, recommended, opts, tx }: { combo: ComboResult; recomm
                     <td style={{ ...td, ...left }}>
                       <details><summary>{s.name} ({fmtInt(c.chosen.ratingKva)} kVA)</summary>
                         <ul style={{ margin: "4px 0", textAlign: "left" }}>
-                          {s.loads.map((l) => (
-                            <li key={`${l.rowNumber}-${l.description}`}>
+                          {s.loads.map((l, n) => (
+                            <li key={`${n}-${l.rowNumber}-${l.description}`}>
                               {l.description || `Row ${l.rowNumber}`} {l.status && <Tag value={l.status} />}{l.group ? ` [${l.group}]` : ""} – {fmtInt(l.kva)} kVA
                             </li>
                           ))}
