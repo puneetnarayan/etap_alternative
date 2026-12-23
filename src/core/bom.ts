@@ -81,8 +81,8 @@ function classify(r: MccRow): Omit<BomItem, "count" | "rows" | "key"> | null {
   }
   if (b.kind === "EDO ACB") {
     const sheet = ACB_OG[rating];
-    // A DOL motor on a 630 A EDO ACB (design current 400 to 630 A) is built from the outgoing 630 A ACB feeder sheet (the user's choice).
-    if (r.type === "DOL" && rating === 630 && sheet) return { type: "DOL", breaker: label, ratingA: rating, kw, sheets: [sheet] };
+    // A DOL or VFD motor on a 630 A EDO ACB (design current 400 to 630 A) is built from the outgoing 630 A ACB feeder sheet (the user's choice).
+    if (motor && rating === 630 && sheet) return { type: motorType(r), breaker: label, ratingA: rating, kw, sheets: [sheet] };
     if (motor) return { ...none(`No sheet for a ${r.type} motor feeder on a ${label}`), type: motorType(r), kw };
     return { type: "Feeder", breaker: label, ratingA: rating, sheets: sheet ? [sheet] : [], action: sheet ? undefined : `No outgoing ACB sheet above 1250 A (${label}): new sheet needed` };
   }
