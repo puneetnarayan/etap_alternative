@@ -63,7 +63,28 @@ describe("SLD model (hand-calculated)", () => {
     expect(sb.kvaWithStandby).toBeCloseTo(sb.kva + 100 / 0.665, 6);
   });
 
-  it("the standby check fails when a section with the standby counted is above 80 % of 2000 kVA (1600 kVA)", () => {
+  it("standby ON: the standby replaces its working duty partner, so the set load is unchanged when they are equal", () => {
+    const m = model();
+    const secs = m.sets[0].sections;
+    const partner = secs.find((s) => s.feeders.some((f) => f.description === "Pump A"))!;
+    const sb = secs.find((s) => s.feeders.some((f) => f.description === "Pump A2"))!;
+    const kva = 100 / 0.665; // both are 100 kW DOL
+    expect(partner.feeders.find((f) => f.description === "Pump A")!.replacedBy).toBe("Pump A2");
+    expect(sb.feeders.find((f) => f.description === "Pump A2")!.replaces).toBe("Pump A");
+    expect(partner.offKva).toBeCloseTo(kva, 6);
+    expect(partner.kvaWithStandby).toBeCloseTo(partner.kva - kva, 6); // the partner is off
+    expect(sb.kvaWithStandby).toBeCloseTo(sb.kva + kva, 6); // the standby is on
+    expect(m.sets[0].kvaWithStandby).toBeCloseTo(m.sets[0].kva, 6); // nothing is added to the set
+  });
+
+  it("a standby with no working partner (no group) adds its kVA", () => {
+    const r = rows().map((x) => (x.status === "S" ? { ...x, group: undefined } : x));
+    const m = model(r);
+    expect(m.sets[0].kvaWithStandby).toBeCloseTo(m.sets[0].kva + 100 / 0.665, 6);
+    expect(m.sets[0].sections.flatMap((s) => s.feeders).some((f) => f.replaces)).toBe(false);
+  });
+
+  it("the standby check fails when a section with the standby ON is above 80 % of 2000 kVA (1600 kVA)", () => {
     const m = model(rows(1000)); // standby 1000 kW DOL = 1503.8 kVA; the least-loaded other section already carries more than 96 kVA
     const sb = m.sets[0].sections.find((s) => s.standbyKva > 0)!;
     expect(sb.standbyKva).toBeCloseTo(1000 / 0.665, 6);
@@ -90,6 +111,9 @@ describe("SLD drawing", () => {
     expect(svg).toContain("CT 3200/1 A");
     expect(svg).toContain("OVER the limit");
     expect(svg).toContain("STANDBY 1,504 kVA");
+    expect(svg).toContain(">replaces<");
+    expect(svg).toContain(">Pump A<");
+    expect(svg).toContain("OFF: standby ON");
     expect(renderSetSvg(m, m.sets[0]).svg).not.toContain("OVER the limit");
   });
   it("the feeder schedule lists every drawn feeder, standby marked", () => {

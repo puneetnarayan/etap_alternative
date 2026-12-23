@@ -80,8 +80,8 @@ export default function SldPage() {
         {levels.length > 1 && levels.map((v) => (
           <label key={v}><input type="radio" name="sld-voltage" checked={V === v} onChange={() => setVoltage(v)} /> {v} V</label>
         ))}
-        <label title="Standby (S) feeders are always drawn but do not count in the sizing. ON: each section and set is re-checked with the standby feeders counted.">
-          <input type="checkbox" role="switch" checked={standbyOn} onChange={(e) => setStandbyOn(e.target.checked)} /> Standby feeders ON (check only)
+        <label title="Standby (S) feeders are always drawn but do not count in the sizing. ON: each standby replaces its working duty partner (the partner is off), and each section and set is re-checked.">
+          <input type="checkbox" role="switch" checked={standbyOn} onChange={(e) => setStandbyOn(e.target.checked)} /> Standby feeders ON (replace their working partners; check only)
         </label>
         <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy"}>Download PDF (one A3 page per set)</button>
       </p>

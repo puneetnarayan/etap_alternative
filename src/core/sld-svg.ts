@@ -81,7 +81,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
     // Bus
     g += line(X0, yb, be, yb, 5);
     g += text(X0 + 4, yb - 12, `Bus ${sec.name}   ${fmt(sec.kva)} kVA   ${sec.loadingPct.toFixed(1)} %`, { bold: true, size: 11.5, anchor: "start" });
-    if (on && sec.standbyKva > 0) {
+    if (on && (sec.standbyKva > 0 || sec.offKva > 0)) {
       g += text(X0 + 4, yb - 26, `with standby ${fmt(sec.kvaWithStandby)} kVA   ${sec.loadingPctWithStandby.toFixed(1)} %   ${sec.withinLimitWithStandby ? "within the limit" : "OVER the limit"}`,
         { bold: true, size: 11, anchor: "start", fill: sec.withinLimitWithStandby ? C.ok : C.over });
     }
@@ -110,7 +110,9 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
         g += text(x, ty + 2, a, { size: 10.5, fill: C.muted }) + text(x, ty + 14, b ?? "", { size: 10.5, fill: C.muted });
       } else {
         g += text(x, ty + 2, `${f.ratedKw ? `${fmt(f.ratedKw)} kW - ` : ""}${fmt(f.currentA)} A`, { size: 10.5, fill: C.muted });
-        g += text(x, ty + 14, f.standby ? (on ? `STANDBY ${fmt(f.standbyKva)} kVA` : "STANDBY (not counted)") : `${fmt(f.kva)} kVA`, { size: f.standby ? 9.5 : 10.5, fill: f.standby ? C.over : C.muted, bold: f.standby });
+        const off = on && !f.standby && !!f.replacedBy;
+        g += text(x, ty + 14, f.standby ? (on ? `STANDBY ${fmt(f.standbyKva)} kVA` : "STANDBY (not counted)") : off ? "OFF: standby ON" : `${fmt(f.kva)} kVA`, { size: f.standby || off ? 9.5 : 10.5, fill: f.standby || off ? C.over : C.muted, bold: f.standby || off });
+        if (f.standby && f.replaces) g += text(x, ty + 26, "replaces", { size: 9, fill: C.muted }) + text(x, ty + 37, f.replaces.length > 17 ? `${f.replaces.slice(0, 16)}.` : f.replaces, { size: 9, fill: C.muted });
       }
     });
     // Bus coupler to the next section, on a riser at the right
