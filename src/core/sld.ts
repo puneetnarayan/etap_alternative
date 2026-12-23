@@ -29,6 +29,10 @@ export interface SldFeeder {
   /** CT primary (A), secondary 1 A: only where the breaker is an ACB. */
   ctPrimaryA?: number;
   group?: string;
+  /** Standby only: the working feeder it replaces when ON (same duty group); undefined when it has no partner. */
+  replaces?: string;
+  /** Working feeder only: the standby that replaces it when that standby is ON. */
+  replacedBy?: string;
   /** For a block: "3 listed, 2 counted". */
   note?: string;
 }
@@ -40,6 +44,8 @@ export interface SldSection {
   withinLimit: boolean;
   /** Standby kVA placed on this section (not in `kva`). */
   standbyKva: number;
+  /** kVA of the working feeders on this section that are switched off because their standby is ON. */
+  offKva: number;
   kvaWithStandby: number;
   loadingPctWithStandby: number;
   withinLimitWithStandby: boolean;
@@ -118,7 +124,8 @@ function blocksOf(loads: SizedLoad[]): SldFeeder[] {
 /**
  * Build the SLD model from a sizing result. Standby (S) rows are placed on the sections of the chosen combination:
  * on a different section from their working duty partner (the group column), else on the least-loaded section.
- * They are not part of the sizing; the "with standby" figures check each section and set with them counted.
+ * They are not part of the sizing. When a standby is ON it replaces its working partner (the load of the partner is off), so the
+ * "with standby" figures are section kVA + standby kVA - kVA of the partners switched off; a standby with no partner adds its kVA.
  */
 export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts: SizingOptions, sld: SldOptions = {}): SldModel | null {
   const mcc = sld.mcc ?? DEFAULT_MCC_ASSUMPTIONS;
@@ -133,7 +140,7 @@ export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts
     index: s.index, size: s.size, kva: s.kva, capacityKva: s.capacityKva, kvaWithStandby: s.kva, withinLimitWithStandby: true,
     couplers: Array.from({ length: s.size - 1 }, (_, i) => `${combo.layout.length > 1 ? `S${s.index}-` : ""}BC${i + 1}`),
     sections: s.sections.map((sec: Section): SldSection => ({
-      name: sec.name, kva: sec.kva, loadingPct: sec.loadingPct, withinLimit: sec.withinNormalLimit, standbyKva: 0, kvaWithStandby: sec.kva,
+      name: sec.name, kva: sec.kva, loadingPct: sec.loadingPct, withinLimit: sec.withinNormalLimit, standbyKva: 0, offKva: 0, kvaWithStandby: sec.kva,
       loadingPctWithStandby: sec.loadingPct, withinLimitWithStandby: sec.withinNormalLimit,
       feeders: [...sec.loads.filter((l) => l.source !== "mcc").map((l) => feederOf(l, mcc))],
     })),
@@ -156,7 +163,14 @@ export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts
     const pool = (partnerSet ? all.filter((x) => x.set === partnerSet) : all);
     const pick = [pool.filter((x) => !avoid.has(x.sec.name)), all.filter((x) => !avoid.has(x.sec.name)), all].find((p) => p.length > 0)!;
     const target = pick.reduce((a, b) => (b.sec.kva + b.sec.standbyKva < a.sec.kva + a.sec.standbyKva - 1e-9 ? b : a));
-    target.sec.feeders.push({ ...f, standby: true, kva: 0, standbyKva: sized.load.kva });
+    const sb: SldFeeder = { ...f, standby: true, kva: 0, standbyKva: sized.load.kva };
+    // The standby replaces its working duty partner (same group): the closest in kVA that is not already replaced.
+    if (g) {
+      const partners = all.flatMap(({ sec }) => sec.feeders.filter((x) => !x.standby && !x.replacedBy && key(x.group) === g).map((x) => ({ sec, x })));
+      const best = partners.reduce<(typeof partners)[number] | undefined>((a, b) => (!a || Math.abs(b.x.kva - sized.load.kva) < Math.abs(a.x.kva - sized.load.kva) - 1e-9 ? b : a), undefined);
+      if (best) { sb.replaces = best.x.description; best.x.replacedBy = sb.description; best.sec.offKva += best.x.kva; }
+    }
+    target.sec.feeders.push(sb);
     target.sec.standbyKva += sized.load.kva;
     standbyCount += 1;
   }
@@ -164,7 +178,7 @@ export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts
   // The "standby ON" check: normal limit per section, and the set capacity (which includes the one-out limit).
   for (const s of sets) {
     for (const sec of s.sections) {
-      sec.kvaWithStandby = sec.kva + sec.standbyKva;
+      sec.kvaWithStandby = sec.kva + sec.standbyKva - sec.offKva;
       sec.loadingPctWithStandby = (sec.kvaWithStandby / R) * 100;
       sec.withinLimitWithStandby = sec.kvaWithStandby <= opts.normalLimit * R + 1e-9;
     }
