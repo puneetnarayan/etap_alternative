@@ -84,10 +84,38 @@ describe("panel schedule, equipment schedule and BOQ", () => {
     expect(boqSum).toBe(sum); // every equipment line is in exactly one BOQ row
   });
 
+  it("BOQ matrix: ratings across, set and bus section down, totals add up, same numbers as the BOQ", () => {
+    const m = model();
+    const wb = buildEquipmentWorkbook(m);
+    const mx = wb.getWorksheet("BOQ matrix")!;
+    const rows: (string | number | null)[][] = [];
+    mx.eachRow((r) => rows.push([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((c) => { const v = val(r.getCell(c)); return v === undefined ? null : (v as string | number); })));
+    const find = (text: string) => rows.findIndex((r) => r[0] === text);
+    const t1 = find("1. Outgoing feeder breakers (type and rating)");
+    expect(t1).toBeGreaterThanOrEqual(0);
+    const groupRow = rows[t1 + 1], ratingRow = rows[t1 + 2];
+    const col = (group: string, rating: string) => { let g = ""; for (let i = 2; i < groupRow.length; i++) { if (groupRow[i]) g = String(groupRow[i]); if (g === group && ratingRow[i] === rating) return i; } return -1; };
+    const iTm250 = col("MCCB TM 3P", "250 A"), iLs200 = col("MCCB LSIG 4P", "200 A"), iAcb630 = col("EDO ACB LSIG 4P", "630 A"), iMpcb = col("MPCB TM 3P", "25 A");
+    expect(iTm250).toBeGreaterThan(1); expect(iLs200).toBeGreaterThan(1); expect(iAcb630).toBeGreaterThan(1); expect(iMpcb).toBeGreaterThan(1);
+    const row1 = rows.find((r) => r[0] === "Set 1 total")!; // the set may have several bus sections: check the set total
+    expect(rows[t1 + 3][0]).toBe(1);
+    expect(row1[iTm250]).toBe(2); // Pump A and its standby: 100 kW, 250 A MCCB TM
+    expect(row1[iLs200]).toBe(1); // VFD feeder, 200 A
+    expect(row1[iAcb630]).toBe(1); // 400 A panel feeder: design 500 A -> 630 A ACB
+    expect(row1[iMpcb]).toBe(1); // 11 kW pump: 25 A MPCB
+    const nums = row1.slice(2).filter((v): v is number => typeof v === "number");
+    expect(nums[nums.length - 1]).toBe(5); // the Total column of the set row: 5 outgoing feeders
+    expect(nums.slice(0, -1).reduce((a, b) => a + b, 0)).toBe(5); // equals the sum of the cells
+    expect(rows.find((r) => r[0] === "Set 1 total")).toBeTruthy();
+    expect(rows.find((r) => r[0] === "All sets")).toBeTruthy();
+    // tables 2 to 4 exist
+    for (const h of ["2. Current transformers (primary rating; incomer, bus coupler and outgoing feeders)", "3. Transformers, incomer ACBs and bus coupler ACBs", "4. Relays, starters, VFDs and PROFINET switches (no total: different items)"]) expect(find(h)).toBeGreaterThan(t1);
+  });
+
   it("panel schedule per section and the file opens with the expected sheets", async () => {
     const m = model();
     const wb = buildEquipmentWorkbook(m);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(["Panel schedule", "Equipment schedule", "BOQ", "Design assumptions", "Notes"]);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Panel schedule", "Equipment schedule", "BOQ", "BOQ matrix", "Design assumptions", "Notes"]);
     const p = wb.getWorksheet("Panel schedule")!;
     let outgoing = 0; for (let r = 5; r < 5 + m.sets.flatMap((s) => s.sections).length; r++) outgoing += Number(val(p.getRow(r).getCell(3)));
     expect(outgoing).toBeGreaterThanOrEqual(5);
