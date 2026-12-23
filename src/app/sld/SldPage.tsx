@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, REPORT_COLORS, buildSld, feederSchedule, fmtInt, fmtPct, parseLoadSheet, renderSetSvg, sizeTransformers,
+  DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, REPORT_COLORS, boqMatrixTables, buildSld, equipmentLines, feederSchedule, fmtInt, fmtPct, parseLoadSheet, renderSetSvg, sizeTransformers,
   type SizingOptions, type SldModel,
 } from "@/core";
 import { useShell } from "../AppShell";
@@ -27,6 +27,13 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+/** Header groups of a matrix table: consecutive columns with the same group name share one header cell. */
+function groupsOf(cols: { group: string }[]): { group: string; span: number }[] {
+  const out: { group: string; span: number }[] = [];
+  for (const c of cols) { const l = out[out.length - 1]; if (l && l.group === c.group) l.span += 1; else out.push({ group: c.group, span: 1 }); }
+  return out;
+}
+
 export default function SldPage() {
   const { loadList, assumptions, basis } = useShell();
   const parsed = useMemo(() => (loadList ? parseLoadSheet(loadList.sheet) : null), [loadList]);
@@ -35,6 +42,7 @@ export default function SldPage() {
   const [voltage, setVoltage] = useState<number | null>(null);
   const [standbyOn, setStandbyOn] = useState(false);
   const [fit, setFit] = useState(true);
+  const [showBoq, setShowBoq] = useState(false);
   const [pdf, setPdf] = useState<{ kind: "idle" | "busy" | "done" | "error"; text?: string }>({ kind: "idle" });
   useEffect(() => { setStored(loadSizing()); }, []);
 
@@ -102,6 +110,8 @@ export default function SldPage() {
     }
   }
 
+  const boqTables = useMemo(() => (showBoq && model ? boqMatrixTables(model, equipmentLines(model)) : null), [showBoq, model]);
+
   if (!loadList) return <p>No load list yet: add one at the top of the sidebar (.xlsx).</p>;
   if (!rows) return <p role="alert" style={{ color: BAD }}>{parsed?.errors.join(" ")}</p>;
   if (!model) return <p>No loads at {V} V, so there is nothing to draw.</p>;
@@ -121,6 +131,9 @@ export default function SldPage() {
         </label>
         <label title="ON: each drawing is scaled to fit the width and the height of the preview. OFF: actual size, scroll sideways.">
           <input type="checkbox" role="switch" checked={fit} onChange={(e) => setFit(e.target.checked)} /> Fit drawing to the view
+        </label>
+        <label title="Show the BOQ matrix below the drawings: quantity by rating, transformer set and bus section (the same tables as the BOQ matrix sheet of the equipment workbook).">
+          <input type="checkbox" checked={showBoq} onChange={(e) => setShowBoq(e.target.checked)} /> Show BOQ matrix
         </label>
         <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy"}>Download PDF (one A3 page per set)</button>
         <button type="button" onClick={() => void makeSchedule("breaker")} disabled={pdf.kind === "busy"}>Download breaker and CT schedule (Excel)</button>
@@ -174,6 +187,41 @@ export default function SldPage() {
           </section>
         );
       })}
+
+      {showBoq && boqTables && (
+        <section style={{ margin: "18px 0", border: BORDER, borderRadius: 8, padding: 8 }} aria-label="BOQ matrix">
+          <h2 style={{ margin: "4px 0" }}>BOQ matrix</h2>
+          <p style={{ margin: "2px 0 8px", fontSize: 13 }}>Quantity by rating (columns), transformer set and bus section (rows). Standby feeders are included. Blank = 0. The same tables are in the equipment workbook (sheet "BOQ matrix").</p>
+          {boqTables.map((t) => (
+            <div key={t.title} style={{ overflowX: "auto", margin: "12px 0" }}>
+              <h3 style={{ margin: "4px 0", fontSize: 15 }}>{t.title}</h3>
+              <table style={{ borderCollapse: "collapse" }}>
+                <thead>
+                  <tr>
+                    <th style={th} rowSpan={2}>Set</th><th style={th} rowSpan={2}>Bus section</th>
+                    {groupsOf(t.cols).map((g, i) => <th key={i} style={th} colSpan={g.span}>{g.group}</th>)}
+                    {t.withTotal && <th style={th} rowSpan={2}>Total</th>}
+                  </tr>
+                  <tr>{t.cols.map((c, i) => <th key={i} style={th}>{c.header}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {t.rows.map((r, ri) => {
+                    const bg = r.kind === "set" ? "#FFF2CC" : r.kind === "all" ? "#FFE0B2" : "#E2EFDA";
+                    const bold = r.kind !== "row";
+                    return (
+                      <tr key={ri} style={{ fontWeight: bold ? "bold" : undefined }}>
+                        {r.kind === "row" ? <><td style={td}>{r.set}</td><td style={{ ...td, textAlign: "left" }}>{r.label}</td></> : <td style={{ ...td, background: bg, textAlign: "left" }} colSpan={2}>{r.label}</td>}
+                        {r.cells.map((n, i) => <td key={i} style={{ ...td, background: bg }}>{n === 0 ? "" : n}</td>)}
+                        {t.withTotal && <td style={{ ...td, background: bg, fontWeight: "bold" }}>{r.total === 0 ? "" : r.total}</td>}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   );
 }
