@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OPTIONS, pngScale, svgFileText, parseLoadSheet, parseStarter, buildSld, ctPrimaryFor, feederSchedule, incomerRuleA, renderSetSvg, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
+import { DEFAULT_DESIGN_BASIS, DEFAULT_OPTIONS, sanitizeDesignBasis, pngScale, svgFileText, parseLoadSheet, parseStarter, buildSld, ctPrimaryFor, feederSchedule, incomerRuleA, renderSetSvg, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
 
 const SQ3 = Math.sqrt(3);
 const row = (o: Partial<RawLoadRow>): RawLoadRow => ({ rowNumber: 2, description: "x", type: "", voltageV: 433, status: "W", ...o });
@@ -128,6 +128,40 @@ describe("load list columns for SLD v2", () => {
     expect(p.errors).toEqual([]);
     expect(p.rows[0]).toMatchObject({ tag: "P-101", starter: "Y-D", voltageV: 433 });
     expect(["DOL", "Star delta", "Y-D", "Soft starter", "SS", "VFD", "xyz", ""].map(parseStarter)).toEqual(["DOL", "Star-delta", "Star-delta", "Soft starter", "Soft starter", "VFD", undefined, undefined]);
+  });
+});
+
+describe("editable design basis", () => {
+  it("sanitize: invalid or missing values fall back to the defaults; valid ones are kept", () => {
+    expect(sanitizeDesignBasis(undefined)).toEqual(DEFAULT_DESIGN_BASIS);
+    expect(sanitizeDesignBasis("junk")).toEqual(DEFAULT_DESIGN_BASIS);
+    const s = sanitizeDesignBasis({ startingMultiple: { DOL: 7, "Soft starter": -1 }, thermalMagneticMccbFromKw: 90, motorPoles: 5, ct: { protectionClass: "PX", meteringSecondaryA: 9 }, incomerAcbByKva: { 1600: 2500, bad: 3, 1000: -1 } });
+    expect(s.startingMultiple).toEqual({ DOL: 7, "Star-delta": 2.5, "Soft starter": 1.5 });
+    expect(s.thermalMagneticMccbFromKw).toBe(90);
+    expect(s.motorPoles).toBe(3); // 5 poles is not accepted
+    expect(s.ct).toMatchObject({ protectionClass: "PX", meteringSecondaryA: 1, meteringClass: "0.5" });
+    expect(s.incomerAcbByKva).toEqual({ 1600: 2500 });
+  });
+
+  it("the settings drive the model and the drawing: MPCB / MCCB limit, starting multiple, soft starter size, CT classes, spare runs, incomer rule", () => {
+    const basis = sanitizeDesignBasis({
+      thermalMagneticMccbFromKw: 150, softStarterAboveKw: 90, startingMultiple: { "Soft starter": 2 }, spareRuns: 2,
+      ct: { meteringClass: "1", protectionClass: "PS", protectionSecondaryA: 5 }, incomerAcbByKva: { 2000: 2500 },
+    });
+    const r = [row({ rowNumber: 2, description: "P100", type: "DOL", kw: 100 }), row({ rowNumber: 3, description: "P120", type: "DOL", kw: 120 })];
+    const m = buildSld(sizeTransformers(r, 433, opts), r, opts, { basis })!;
+    const f = m.sets.flatMap((x) => x.sections.flatMap((y) => y.feeders));
+    const p100 = f.find((x) => x.description === "P100")!;
+    expect(p100.protection.device).toBe("MPCB"); // below the new 150 kW limit
+    expect(p100.starter).toBe("Soft starter"); // above the new 90 kW
+    expect(p100.starting!.multiple).toBe(2);
+    expect(p100.protection.ctRatio).toBe("250/1/5"); // 100 kW: design 217.7 A -> 250 A breaker
+    expect([m.incomerAcbA, m.couplerAcbA]).toEqual([2500, 2500]);
+    const svg = renderSetSvg(m, m.sets[0]).svg;
+    expect(svg).toContain("CT 250/1/5");
+    expect(svg).toContain("+2 spare run");
+    expect(svg).toContain("class PS");
+    expect(svg).toContain("MPCB below 150 kW");
   });
 });
 

@@ -47,7 +47,7 @@ export const SOFT_STARTER_ABOVE_KW = DESIGN_BASIS.softStarterAboveKw;
 /** Plain MPCB / MCB feeders (at or below this rating) need no BOM sheet. */
 const PLAIN_SMALL_A = 10;
 
-function classify(r: MccRow): Omit<BomItem, "count" | "rows" | "key"> | null {
+function classify(r: MccRow, softStarterAboveKw: number): Omit<BomItem, "count" | "rows" | "key"> | null {
   const b = r.isIncomer ? r.incomer ?? r.breaker : r.breaker;
   if (r.current.designA === undefined && !r.isIncomer) return null; // no current: nothing to select
   const rating = b.ratingA;
@@ -71,7 +71,7 @@ function classify(r: MccRow): Omit<BomItem, "count" | "rows" | "key"> | null {
   }
   const motor = r.type === "DOL" || r.type === "VFD";
   const kw = r.kw;
-  if (r.type === "DOL" && kw !== undefined && kw > SOFT_STARTER_ABOVE_KW) {
+  if (r.type === "DOL" && kw !== undefined && kw > softStarterAboveKw) {
     if (b.kind === "EDO ACB") {
       return {
         type: "DOL + soft starter", breaker: label, ratingA: rating, kw, sheets: [...SOFT_STARTER_ACB_SHEETS],
@@ -105,10 +105,10 @@ function classify(r: MccRow): Omit<BomItem, "count" | "rows" | "key"> | null {
 const motorType = (r: MccRow): BomType => (r.type === "VFD" ? "VFD" : r.type === "DOL" ? "DOL" : "Feeder");
 
 /** One item per unique type + rating (breaker rating and, for motors, kW), in a stable order. */
-export function bomItems(rows: MccRow[]): BomItem[] {
+export function bomItems(rows: MccRow[], softStarterAboveKw: number = SOFT_STARTER_ABOVE_KW): BomItem[] {
   const map = new Map<string, BomItem>();
   for (const r of rows) {
-    const c = classify(r);
+    const c = classify(r, softStarterAboveKw);
     if (!c) continue;
     const key = [c.type, c.breaker || "review", c.kw ?? ""].join("|");
     const have = map.get(key);

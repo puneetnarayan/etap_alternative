@@ -1,5 +1,5 @@
 import { ctPrimaryFor, currentFor, DEFAULT_MCC_ASSUMPTIONS, selectBreaker, type BreakerSelection, type MccAssumptions } from "./mcc-breaker";
-import { incomerRuleA, type StarterMethod } from "./design-basis";
+import { DEFAULT_DESIGN_BASIS, incomerRuleA, type DesignBasisSettings, type StarterMethod } from "./design-basis";
 import { parseStarter, protectionFor, startingCurrentA, starterFor, type Protection } from "./protection";
 import {
   currentOf, displayCombos, setCapacityKva, sizeLoad, type ComboResult, type LoadType, type RawLoadRow, type Section, type SizedLoad,
@@ -84,9 +84,13 @@ export interface SldOptions {
   /** Bus coupler ACB rating (A); same default as the incomer. */
   couplerAcbA?: number;
   mcc?: MccAssumptions;
+  /** Design-basis settings (starting multiples, thresholds, poles, CT classes, spare runs, incomer rule); defaults when omitted. */
+  basis?: DesignBasisSettings;
 }
 
 export interface SldModel {
+  /** Design-basis settings used to build this model (read by the drawing and the workbooks). */
+  basis: DesignBasisSettings;
   voltageV: number;
   /** Secondary voltage shown and used for the currents (V): 415 V design voltage for the 433 V level. */
   secondaryV: number;
@@ -110,22 +114,22 @@ export interface SldModel {
 
 const key = (g?: string) => (g ?? "").trim().toLowerCase();
 
-function feederOf(l: SizedLoad, mcc: MccAssumptions, raw: RawLoadRow | undefined, notes: string[]): SldFeeder {
+function feederOf(l: SizedLoad, mcc: MccAssumptions, raw: RawLoadRow | undefined, notes: string[], b: DesignBasisSettings): SldFeeder {
   const c = currentFor({ type: l.type, kw: l.ratedKw, voltageV: l.voltageV, ratedA: l.amps }, mcc);
   const breaker = selectBreaker(c.designA, { mccb630: mcc.mccb630 });
   const explicit = parseStarter(raw?.starter);
   if (raw?.starter && !explicit) notes.push(`${l.description}: starter method "${raw.starter}" not recognised, default used`);
-  const starter = starterFor(l.type, l.ratedKw, explicit);
-  const protection = protectionFor(starter, l.ratedKw, breaker);
+  const starter = starterFor(l.type, l.ratedKw, explicit, b);
+  const protection = protectionFor(starter, l.ratedKw, breaker, b);
   return {
     description: l.description, type: l.type, standby: false, ratedKw: l.ratedKw, ratedAmps: l.amps, currentA: c.usedA ?? 0, designA: c.designA ?? 0,
-    kva: l.kva, standbyKva: 0, breaker, tag: raw?.tag, starter, protection, starting: startingCurrentA(starter, c.usedA ?? 0),
+    kva: l.kva, standbyKva: 0, breaker, tag: raw?.tag, starter, protection, starting: startingCurrentA(starter, c.usedA ?? 0, b),
     ctPrimaryA: protection.ctPrimaryA, group: l.group,
   };
 }
 
 /** The fixed PMCC / IMCC feeders of a section, one entry per rating: "63 A: 3 listed, 2 counted". */
-function blocksOf(loads: SizedLoad[]): SldFeeder[] {
+function blocksOf(loads: SizedLoad[], b: DesignBasisSettings): SldFeeder[] {
   const by = new Map<number, { n: number; counted: number; kva: number }>();
   for (const l of loads.filter((x) => x.source === "mcc")) {
     const e = by.get(l.amps ?? 0) ?? { n: 0, counted: 0, kva: 0 };
@@ -139,7 +143,7 @@ function blocksOf(loads: SizedLoad[]): SldFeeder[] {
     return {
       description: `PMCC/IMCC feeders ${amps} A`, type: "BLOCK" as const, standby: false, ratedAmps: amps, currentA: amps, designA: amps, kva: e.kva, standbyKva: 0,
       breaker: selectBreaker(amps), note: `${e.n} listed, ${e.counted} counted`, qty: e.counted,
-      protection: { ...protectionFor(undefined, undefined, selectBreaker(amps)), ctRatio: undefined, ctPrimaryA: undefined, relay: "Feeder relay (current to PLC)" as const },
+      protection: { ...protectionFor(undefined, undefined, selectBreaker(amps), b), ctRatio: undefined, ctPrimaryA: undefined, relay: "Feeder relay (current to PLC)" as const },
     };
   });
 }
@@ -152,6 +156,7 @@ function blocksOf(loads: SizedLoad[]): SldFeeder[] {
  */
 export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts: SizingOptions, sld: SldOptions = {}): SldModel | null {
   const mcc = sld.mcc ?? DEFAULT_MCC_ASSUMPTIONS;
+  const basis = sld.basis ?? DEFAULT_DESIGN_BASIS;
   const combo: ComboResult | undefined = result.recommended
     ? result.combos.find((c) => c.count === result.recommended!.count)
     : displayCombos(result).at(-1);
@@ -168,7 +173,7 @@ export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts
     sections: s.sections.map((sec: Section): SldSection => ({
       name: sec.name, kva: sec.kva, loadingPct: sec.loadingPct, withinLimit: sec.withinNormalLimit, standbyKva: 0, offKva: 0, kvaWithStandby: sec.kva,
       loadingPctWithStandby: sec.loadingPct, withinLimitWithStandby: sec.withinNormalLimit,
-      feeders: [...sec.loads.filter((l) => l.source !== "mcc").map((l) => feederOf(l, mcc, rawByRow.get(l.rowNumber), notes))],
+      feeders: [...sec.loads.filter((l) => l.source !== "mcc").map((l) => feederOf(l, mcc, rawByRow.get(l.rowNumber), notes, basis))],
     })),
   }));
   const all = sets.flatMap((s) => s.sections.map((sec) => ({ set: s, sec })));
@@ -180,7 +185,7 @@ export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts
   for (const r of standby) {
     const sized = sizeLoad({ ...r, status: "W" }, V, opts);
     if (!("load" in sized)) { notes.push(`${r.description || `Row ${r.rowNumber}`}: not drawn (${sized.issue.message})`); continue; }
-    const f = feederOf(sized.load, mcc, r, notes);
+    const f = feederOf(sized.load, mcc, r, notes, basis);
     const g = key(r.group);
     const avoid = g ? holders(g) : new Set<string>();
     // Home set: the set of the working duty partner, when there is one.
@@ -209,14 +214,14 @@ export function buildSld(result: SizingResult, rows: readonly RawLoadRow[], opts
     }
     s.kvaWithStandby = s.sections.reduce((a, x) => a + x.kvaWithStandby, 0);
     s.withinLimitWithStandby = s.sections.every((x) => x.withinLimitWithStandby) && s.kvaWithStandby <= setCapacityKva(s.size, R, opts) + 1e-9;
-    s.sections.forEach((sec, i) => { sec.feeders.push(...blocksOf(combo.sets[s.index - 1].sections[i].loads)); });
+    s.sections.forEach((sec, i) => { sec.feeders.push(...blocksOf(combo.sets[s.index - 1].sections[i].loads, basis)); });
   }
 
   // Incomer and bus coupler: the user's rule by transformer rating (2000 kVA: 3200 A, 2500 kVA: 3600 A) unless given; blank otherwise.
-  const incomerAcbA = sld.incomerAcbA ?? incomerRuleA(R, V);
-  const couplerAcbA = sld.couplerAcbA ?? incomerRuleA(R, V);
+  const incomerAcbA = sld.incomerAcbA ?? incomerRuleA(R, V, basis);
+  const couplerAcbA = sld.couplerAcbA ?? incomerRuleA(R, V, basis);
   return {
-    voltageV: V, secondaryV, ratingKva: R, ratedCurrentA: currentOf(R, secondaryV), transformers: combo.count, layout: combo.layout,
+    basis, voltageV: V, secondaryV, ratingKva: R, ratedCurrentA: currentOf(R, secondaryV), transformers: combo.count, layout: combo.layout,
     fits: combo.fits, normalLimit: opts.normalLimit, contingencyLimit: opts.contingencyLimit,
     incomerAcbA, incomerCtA: ctPrimaryFor(incomerAcbA), couplerAcbA, couplerCtA: ctPrimaryFor(couplerAcbA),
     sets, standbyCount, notes,

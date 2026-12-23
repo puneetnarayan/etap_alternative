@@ -1,4 +1,4 @@
-import { DESIGN_BASIS } from "./design-basis";
+import type { DesignBasisSettings } from "./design-basis";
 import { breakerLabel } from "./mcc-breaker";
 import type { SldFeeder, SldModel, SldSet } from "./sld";
 
@@ -58,7 +58,7 @@ function breakerTexts(f: SldFeeder): [string, string] {
 }
 
 /** CT label: primary / metering secondary / protection secondary. */
-const ctText = (primary: number | undefined) => (primary ? `CT ${primary}/${DESIGN_BASIS.ct.meteringSecondaryA}/${DESIGN_BASIS.ct.protectionSecondaryA}` : "CT: to be provided");
+const ctText = (primary: number | undefined, b: DesignBasisSettings) => (primary ? `CT ${primary}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}` : "CT: to be provided");
 
 export interface SldSvg { svg: string; width: number; height: number }
 
@@ -79,7 +79,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
     g += circle(96, yb, 15) + circle(116, yb, 15);
     g += text(106, yb - 28, `${sec.name}  ${fmt(model.ratingKva)} kVA`, { bold: true, size: 11.5 }) + text(106, yb + 34, `6.6/${(model.secondaryV / 1000).toFixed(3)} kV`, { size: 10.5, fill: C.muted });
     g += line(131, yb, 168, yb) + circle(178, yb, 7) + line(185, yb, 206, yb);
-    g += text(178, yb - 14, ctText(model.incomerCtA), { size: 10.5, fill: C.muted });
+    g += text(178, yb - 14, ctText(model.incomerCtA, model.basis), { size: 10.5, fill: C.muted });
     g += rect(206, yb - 11, 22, 22, C.acb) + cross(217, yb);
     g += text(217, yb + 30, model.incomerAcbA ? `EDO ACB ${fmt(model.incomerAcbA)} A` : "ACB: to be provided", { bold: true, size: 11.5 });
     g += text(217, yb + 44, `Irated ${fmt(model.ratedCurrentA)} A`, { size: 10.5, fill: C.muted });
@@ -107,7 +107,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
       let y = yb + 46;
       if (!block) {
         // CT (metering and protection cores) and the relay it feeds
-        g += line(x, y, x, yb + 80, 1.6, dash) + circle(x, yb + 86, 6) + text(x + 11, yb + 90, ctText(f.ctPrimaryA), { size: 10.5, fill: C.muted, anchor: "start" });
+        g += line(x, y, x, yb + 80, 1.6, dash) + circle(x, yb + 86, 6) + text(x + 11, yb + 90, ctText(f.ctPrimaryA, model.basis), { size: 10.5, fill: C.muted, anchor: "start" });
         g += line(x + 5, yb + 90, x + 14, yb + 98, 1, "2 2") + rect(x + 11, yb + 97, 28, 14, "#FFFFFF") + text(x + 25, yb + 107.5, "MPR", { size: 8.5, bold: true, fill: C.ink });
         y = yb + 92;
       }
@@ -142,7 +142,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
         else { g += text(x, yy, f.standby ? `STANDBY ${fmt(f.standbyKva)} kVA` : off ? "OFF: standby ON" : `${fmt(f.kva)} kVA`, { size: f.standby || off ? 9.5 : 10.5, fill: f.standby || off ? C.over : C.muted, bold: f.standby || off }); yy += 12; }
         if (f.standby && f.replaces) { g += text(x, yy, "replaces", { size: 9, fill: C.muted }) + text(x, yy + 11, f.replaces.length > 17 ? `${f.replaces.slice(0, 16)}.` : f.replaces, { size: 9, fill: C.muted }); yy += 22; }
         g += text(x, yy, f.type === "FEEDER" ? "3.5C Al XLPE" : "3C Al XLPE", { size: 8.5, fill: C.muted });
-        g += text(x, yy + 10, `+${DESIGN_BASIS.spareRuns} spare run`, { size: 8.5, fill: C.muted });
+        g += text(x, yy + 10, `+${model.basis.spareRuns} spare run`, { size: 8.5, fill: C.muted });
       }
     });
     // Bus coupler to the next section, on a riser at the right
@@ -155,7 +155,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
       if (ri > 0) g += `<circle cx="${xc}" cy="${ya}" r="4" fill="${C.line}"/>`;
       const ym = (ya + yb2) / 2;
       const bc = set.couplers[ri] ?? `BC${ri + 1}`;
-      g += circle(xc, ym - 30, 7) + text(xc + 14, ym - 26, ctText(model.couplerCtA), { size: 10.5, fill: C.muted, anchor: "start" });
+      g += circle(xc, ym - 30, 7) + text(xc + 14, ym - 26, ctText(model.couplerCtA, model.basis), { size: 10.5, fill: C.muted, anchor: "start" });
       g += rect(xc - 11, ym - 11, 22, 22, C.coupler) + cross(xc, ym);
       g += text(xc + 16, ym + 4, `${bc}  ${model.couplerAcbA ? `EDO ACB ${fmt(model.couplerAcbA)} A` : "ACB: to be provided"}`, { bold: true, size: 11.5, anchor: "start" });
       g += text(xc + 16, ym + 18, "normally open", { size: 10.5, fill: C.muted, anchor: "start" });
@@ -164,8 +164,8 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
 
   const ly = height - 74;
   const legend = [
-    "TM = thermal-magnetic release (motors: MPCB below 100 kW, MCCB 100 kW and above, 3P); LSIG = electronic release (feeders, VFD input and ACBs; LSIG settings, Icu and Ics: pending fault data).",
-    "CT primary/1/1 A = metering (class 0.5) / protection (class 5P20); MPR = motor protection relay (feeders: relay giving current to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.",
+    `TM = thermal-magnetic release (motors: MPCB below ${model.basis.thermalMagneticMccbFromKw} kW, MCCB ${model.basis.thermalMagneticMccbFromKw} kW and above, ${model.basis.motorPoles}P); LSIG = electronic release (feeders, VFD input and ACBs; LSIG settings, Icu and Ics: pending fault data).`,
+    `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA} A = metering (class ${model.basis.ct.meteringClass}) / protection (class ${model.basis.ct.protectionClass}); MPR = motor protection relay (feeders: relay giving current to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.`,
     "Dashed line beside a cable leg = spare run provision in the outgoing panel (no cable connected). Cable sizes: to be sized.",
   ];
   legend.forEach((t, i) => { g += text(34, ly + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });

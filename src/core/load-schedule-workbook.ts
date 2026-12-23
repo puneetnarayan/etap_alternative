@@ -6,7 +6,6 @@
  */
 import ExcelJS from "exceljs";
 import { DEFAULT_MCC_ASSUMPTIONS, type MccAssumptions } from "./mcc-breaker";
-import { DESIGN_BASIS } from "./design-basis";
 import { stripAuthor } from "./mcc-workbook";
 import type { SldModel } from "./sld";
 
@@ -49,9 +48,9 @@ export function buildLoadScheduleWorkbook(model: SldModel, a: MccAssumptions = D
     ["pfVfd", "VFD power factor (no efficiency applied)", a.pfVfd, "VFD input current to be taken from the manufacturer's data.", "0.00"],
     ["pfFeeder", "General feeder and PMCC/IMCC block power factor", a.pfGeneral, "Assumed 0.7 for feeders given in kW or amps only.", "0.00"],
     ["mult", "Design current multiplier", a.designMultiplier, "Not applied to PMCC/IMCC block feeders.", "0.00"],
-    ["startDol", "Starting current / full-load current, DOL", DESIGN_BASIS.startingMultiple.DOL, "", "0.00"],
-    ["startSd", "Starting current / full-load current, star-delta", DESIGN_BASIS.startingMultiple["Star-delta"], "", "0.00"],
-    ["startSs", "Starting current / full-load current, soft starter", DESIGN_BASIS.startingMultiple["Soft starter"], "User's choice: to be checked with the vendor.", "0.00"],
+    ["startDol", "Starting current / full-load current, DOL", model.basis.startingMultiple.DOL, "", "0.00"],
+    ["startSd", "Starting current / full-load current, star-delta", model.basis.startingMultiple["Star-delta"], "", "0.00"],
+    ["startSs", "Starting current / full-load current, soft starter", model.basis.startingMultiple["Soft starter"], "User's choice: to be checked with the vendor.", "0.00"],
     ["rating", "Transformer rating (kVA)", model.ratingKva, "From the Transformer sizing.", "#,##0"],
     ["limit", "Normal loading limit of a bus section", model.normalLimit, "From the Transformer sizing (fraction of the rating).", "0.00"],
   ];
