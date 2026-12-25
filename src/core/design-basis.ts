@@ -32,6 +32,8 @@ export const DESIGN_BASIS = {
   ct: { meteringSecondaryA: 1, protectionSecondaryA: 1, meteringClass: "0.5", protectionClass: "5P20" },
   /** PROFINET switches (user): 24-port switches filled fully; spare = 15 % of the relays, rounded up; no uplink ports (not required, user); counted per transformer set. */
   profinetSwitch: { ports: 24, sparePct: 15 },
+  /** Separate Ethernet switches for the ACBs and MFMs (user): (incomers + outgoings + 20 %) / 24 ports, rounded up; one MFM per incomer and per outgoing. */
+  acbMfmSwitch: { ports: 24, sparePct: 20 },
   /** Spare cable runs provided in the outgoing panel in addition to the calculated runs (no cable connected). */
   spareRuns: 1,
   /** Incomer and bus coupler ACB (A) by transformer rating (kVA) at the 415 / 433 V level (user). Other ratings: to be provided. */
@@ -49,6 +51,7 @@ export interface DesignBasisSettings {
   feederPoles: 3 | 4;
   ct: { meteringSecondaryA: number; protectionSecondaryA: number; meteringClass: string; protectionClass: string };
   profinetSwitch: { ports: number; sparePct: number };
+  acbMfmSwitch: { ports: number; sparePct: number };
   spareRuns: number;
   /** Incomer and bus coupler ACB (A) by transformer rating (kVA). */
   incomerAcbByKva: Record<number, number>;
@@ -63,6 +66,7 @@ export const DEFAULT_DESIGN_BASIS: DesignBasisSettings = {
   feederPoles: DESIGN_BASIS.feederPoles,
   ct: { ...DESIGN_BASIS.ct },
   profinetSwitch: { ...DESIGN_BASIS.profinetSwitch },
+  acbMfmSwitch: { ...DESIGN_BASIS.acbMfmSwitch },
   spareRuns: DESIGN_BASIS.spareRuns,
   incomerAcbByKva: { ...DESIGN_BASIS.incomerAcbByKva },
 };
@@ -76,6 +80,7 @@ export function sanitizeDesignBasis(raw: unknown): DesignBasisSettings {
   const d = DEFAULT_DESIGN_BASIS;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const sm = (r.startingMultiple && typeof r.startingMultiple === "object" ? r.startingMultiple : {}) as Record<string, unknown>;
+  const ms = (r.acbMfmSwitch && typeof r.acbMfmSwitch === "object" ? r.acbMfmSwitch : {}) as Record<string, unknown>;
   const ps = (r.profinetSwitch && typeof r.profinetSwitch === "object" ? r.profinetSwitch : {}) as Record<string, unknown>;
   const ct = (r.ct && typeof r.ct === "object" ? r.ct : {}) as Record<string, unknown>;
   const rule: Record<number, number> = {};
@@ -100,6 +105,7 @@ export function sanitizeDesignBasis(raw: unknown): DesignBasisSettings {
       meteringClass: txt(ct.meteringClass, d.ct.meteringClass), protectionClass: txt(ct.protectionClass, d.ct.protectionClass),
     },
     profinetSwitch: { ports: Math.round(num(ps.ports, 2, 200, d.profinetSwitch.ports)), sparePct: num(ps.sparePct, 0, 90, d.profinetSwitch.sparePct) },
+    acbMfmSwitch: { ports: Math.round(num(ms.ports, 2, 200, d.acbMfmSwitch.ports)), sparePct: num(ms.sparePct, 0, 90, d.acbMfmSwitch.sparePct) },
     spareRuns: num(r.spareRuns, 0, 5, d.spareRuns),
     incomerAcbByKva: rule,
   };
@@ -119,4 +125,11 @@ export function profinetSparePorts(relays: number, b: DesignBasisSettings = DEFA
 /** PROFINET switches for a number of relays (one port each): (relays + spare) / usable ports, rounded up; 0 for no relays. Example: 60 relays + 9 spare = 69 ports: 3 switches of 24 (24 + 24 + 12 relays). */
 export function profinetSwitches(relays: number, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): number {
   return relays > 0 ? Math.ceil((relays + profinetSparePorts(relays, b)) / b.profinetSwitch.ports) : 0;
+}
+
+/** Separate switches for the ACBs and MFMs, for a number of MFMs (= incomers + outgoings): spare ports rounded up, then switches rounded up. */
+export function acbMfmSwitches(mfms: number, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): { sparePorts: number; switches: number } {
+  if (mfms <= 0) return { sparePorts: 0, switches: 0 };
+  const sparePorts = Math.max(0, Math.ceil((mfms * b.acbMfmSwitch.sparePct) / 100 - 1e-9));
+  return { sparePorts, switches: Math.ceil((mfms + sparePorts) / b.acbMfmSwitch.ports) };
 }

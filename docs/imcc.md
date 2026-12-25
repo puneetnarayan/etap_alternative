@@ -78,4 +78,4 @@ browser tab (`/sld-view?list=imcc&n=1`). There is no IMCC rule for cables yet.
 
 Every motor feeder and every other feeder has a CT and an MPR, standby and spare ones too. Each MPR takes one port: relay switches per IMCC = (MPRs + spare ports) /
 ports, rounded up, with the switch rule of the design basis (24 ports, 15 % spare; the same as for the PMCC). Incomers and bus coupler are not counted there: their
-three ACBs and the multifunction meters (MFM) have a separate switch, one per IMCC. Shown on the SLD, the IMCC page and the Excel sheet "CT, MPR and switches".
+three ACBs and the multifunction meters (MFM: one per incomer and one per outgoing) have separate switches: (2 incomers + outgoings + 20 %) / 24 ports, rounded up. Shown on the SLD, the IMCC page and the Excel sheet "CT, MPR and switches".
