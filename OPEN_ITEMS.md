@@ -16,7 +16,7 @@ Not resolved by guessing. Accepted calculation conventions are unchanged unless 
 | 10 | Standby (S) rows are not counted in the transformer sizing (PMCC or IMCC): confirmed, they would add transformers that are not needed. They are listed as excluded; the MCC and BOM tabs still select a breaker for them. PMCC parsing of `Spare` / `SP` is unchanged (not recognised there). | Confirmed |
 | 11 | Carried over: BOM Class column logic; soft-starter rule (225 kW or 315 kW); which "yellow cells" need technical review. | Open |
 | 12 | Soft starter (SS) is calculated like a DOL motor (pf 0.7, efficiency 0.93). | Confirmed |
-| 13 | The incomer limit applies to design current (working x 1.25), at most the selected ACB x 80 % (adjustable; was 90 %). To confirm: the 80 % is taken on the design current, so the running current may reach 64 % of the ACB rating. | 80 % confirmed; basis to be confirmed |
+| 13 | The incomer limit applies to design current (working x 1.25), at most the selected ACB x 80 % (adjustable; was 90 %). The running current may therefore reach 64 % of the ACB rating. | Confirmed (80 % on design current) |
 | 14 | Diversity factor is a multiplier on the loads of the list (default 1; 0.8 = 80 % of the sum). | Confirmed |
 | 15 | Motor load factor applies to motors only, default 100 %. Standards review items still open: fault level against the switchgear rating, motor-starting voltage dip, VFD harmonics, incomer and busbar rating. | Open |
 | 16 | 690 V uses the 4000 kVA transformer only; 2500 kVA asks for confirmation (raises the fault MVA, to be avoided). Fault level against the switchgear rating is not yet calculated (see 15). No limit of 20 transformers any more (ceiling 1000). | Confirmed; fault-level check open |
