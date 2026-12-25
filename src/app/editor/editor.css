@@ -1,0 +1,46 @@
+.ed { --panel: #fbfbf9; --bar: #f3f3f1; --line: #dcdbd4; --ink: #1d2227; --mute: #6b7075; --btn: #ddebfa; --btnline: #b9d2ee; --on: #b5ead7; --online: #7fc9ac; --field: #fff8e1; --fieldline: #e3d6a6; --desk: #e4e6e8; --sel: #2a78d6; --warnbg: #fff1c9; --warn: #7a4f00;
+  position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--panel); color: var(--ink); font-size: 13px; overflow: hidden; }
+.ed[data-theme=dark] { --panel: #22282f; --bar: #2a3139; --line: #3b444d; --ink: #e6e9ec; --mute: #a3adb6; --btn: #2f4358; --btnline: #456482; --on: #2b6650; --online: #49977b; --field: #2f2d24; --fieldline: #5f5836; --desk: #12161a; --sel: #6cb0ff; --warnbg: #4a3c14; --warn: #ffdf8a; }
+.ed button { background: var(--btn); border-color: var(--btnline); color: var(--ink); }
+.ed button:hover:not(:disabled) { background: var(--btn); filter: brightness(.95); }
+.ed[data-theme=dark] button:hover:not(:disabled) { filter: brightness(1.2); }
+.ed button:disabled { opacity: .45; background: var(--btn); color: var(--ink); border-color: var(--btnline); }
+.ed button[aria-pressed=true] { background: var(--on); border-color: var(--online); font-weight: 600; }
+.ed button:focus-visible, .ed input:focus-visible, .ed select:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+.ed input:not([type=checkbox]):not([type=file]), .ed select { background: var(--field); border-color: var(--fieldline); color: var(--ink); width: 100%; box-sizing: border-box; min-height: 26px; }
+.ed .tabs { display: flex; align-items: center; gap: 2px; background: var(--bar); border-bottom: 1px solid var(--line); padding: 0 8px; }
+.ed .tabs [role=tab], .ed .sheets [role=tab] { background: transparent; border: 0; border-radius: 0; border-bottom: 3px solid transparent; padding: 6px 12px; }
+.ed .tabs [aria-selected=true], .ed .sheets [aria-selected=true] { border-bottom-color: var(--sel); font-weight: 700; }
+.ed .ribbon { display: flex; align-items: stretch; gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
+.ed .ribbon button { display: flex; align-items: center; gap: 6px; white-space: nowrap; padding: 4px 9px; }
+.ed .ribbon i { width: 1px; background: var(--line); margin: 0 4px; flex: none; }
+.ed .ribbon svg { width: 16px; height: 16px; flex: none; }
+.ed .body { flex: 1; display: flex; min-height: 0; }
+.ed .side { width: 236px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+.ed .side.l { border-right: 1px solid var(--line); } .ed .side.r { border-left: 1px solid var(--line); width: 264px; }
+.ed .scroll { overflow-y: auto; flex: 1; min-height: 0; padding: 6px 8px; }
+.ed h3 { font-size: 13px; margin: 8px 0 4px; } .ed .mute { color: var(--mute); } .ed .small { font-size: 12px; }
+.ed .lib { display: flex; align-items: stretch; margin-bottom: 2px; }
+.ed .lib > button:first-child { flex: 1; display: flex; align-items: center; gap: 6px; text-align: left; background: transparent; border-color: transparent; padding: 1px 4px; touch-action: none; }
+.ed .lib > button:first-child:hover { background: var(--btn); }
+.ed .lib > button:first-child[aria-pressed=true] { background: var(--on); }
+.ed .lib svg { width: 32px; height: 32px; flex: none; } .ed .lib .plus { padding: 0 9px; }
+.ed .row { display: block; width: 100%; text-align: left; background: transparent; border-color: transparent; padding: 3px 6px; overflow-wrap: anywhere; }
+.ed .row[aria-pressed=true] { border-left: 4px solid var(--sel); }
+.ed label.f { display: block; margin: 5px 0; } .ed label.f > span { display: block; font-size: 12px; color: var(--mute); margin-bottom: 1px; }
+.ed .cv { flex: 1; min-width: 0; position: relative; background: var(--desk); }
+.ed .cv > svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; outline: none; }
+.ed .cv > svg:focus-visible { outline: 2px solid var(--sel); outline-offset: -2px; }
+.ed .term { opacity: 0; fill: var(--sel); stroke: #fff; cursor: crosshair; } .ed .eq:hover .term, .ed .eq.sel .term, .ed .wiring .term { opacity: 1; }
+.ed .eq { cursor: move; } .ed .wiring .eq { cursor: crosshair; } .ed .placing, .ed .placing .eq { cursor: copy; }
+.ed .status { display: flex; align-items: center; gap: 14px; padding: 3px 10px; border-top: 1px solid var(--line); background: var(--bar); font-size: 12px; min-height: 26px; flex: none; }
+.ed .status .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ed .status .num { white-space: nowrap; }
+.ed .warn { background: var(--warnbg); color: var(--warn); border-radius: 6px; padding: 2px 8px; }
+.ed .sheets { display: flex; align-items: center; gap: 2px; border-top: 1px solid var(--line); background: var(--panel); padding: 0 8px; overflow-x: auto; flex: none; }
+.ed .menu { position: fixed; z-index: 30; min-width: 190px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.3); padding: 4px; }
+.ed .menu button { display: flex; width: 100%; gap: 16px; background: transparent; border: 0; text-align: left; } .ed .menu button:hover:not(:disabled) { background: var(--btn); } .ed .menu kbd { margin-left: auto; color: var(--mute); font: inherit; }
+.ed .veil { position: absolute; inset: 0; background: rgba(0,0,0,.35); z-index: 25; display: flex; justify-content: center; align-items: flex-start; padding: 50px 12px; overflow: auto; }
+.ed .dlg { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; width: 560px; max-width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,.35); box-sizing: border-box; }
+.ed .dlg h2 { margin: 0 0 8px; } .ed .dlg .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; } .ed .dlg table { width: 100%; border-collapse: collapse; } .ed .dlg td { padding: 4px 6px 4px 0; border-top: 1px solid var(--line); }
+@media (max-width: 900px) { .ed .side { position: absolute; z-index: 10; top: 0; bottom: 0; box-shadow: 0 0 20px rgba(0,0,0,.3); } .ed .side.r { right: 0; } .ed .body { position: relative; } }
+.ed .wiring [data-barend] { display: none; }
