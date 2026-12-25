@@ -104,7 +104,7 @@ export default function SldPage() {
 
   if (!loadList) return <p>No load list yet: add one at the top of the sidebar (.xlsx).</p>;
   if (!rows) return <p role="alert" style={{ color: BAD }}>{parsed?.errors.join(" ")}</p>;
-  const edit = <FeederEdit list={listEdit} model={model} V={V} picked={picked} setPicked={setPicked} fileName={loadList.fileName} />;
+  const edit = <FeederEdit list={listEdit} model={model} V={V} picked={picked} setPicked={setPicked} />;
   if (!model) return <div>{edit}<p>No loads at {V} V, so there is nothing to draw.</p></div>;
 
   const info = (

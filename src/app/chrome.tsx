@@ -31,6 +31,7 @@ export const EXPORT_ITEMS: ExportItem[] = [
 export interface PageInfo { href: string; label: string; section: string; keywords: string }
 export const PAGES: PageInfo[] = [
   { href: "/", label: "Dashboard", section: "Overview", keywords: "home start summary open items" },
+  { href: "/load-list", label: "Load list", section: "Inputs", keywords: "sheet excel grid edit rows columns loads pmcc imcc type paste" },
   { href: "/design-basis", label: "Design basis", section: "Inputs", keywords: "settings assumptions voltage multiplier starting mpcb ct profinet incomer" },
   { href: "/transformers", label: "Transformer sizing", section: "Sizing", keywords: "kva sets incomer bus coupler loading" },
   { href: "/imcc", label: "IMCC design", section: "Sizing", keywords: "imcc incomer acb" },
@@ -170,6 +171,7 @@ export function GuidedSidebar(p: {
       {item("/", "🏠", "Dashboard")}
       {head("1 · Inputs")}
       {open ? <div style={{ marginBottom: 6 }}>{p.inputBox}</div> : <span title="Open the sidebar to add load lists" aria-hidden style={{ display: "block", padding: "6px 8px" }}>📂</span>}
+      {item("/load-list", "🧾", "Load list")}
       {item("/design-basis", "⚙️", "Design basis")}
       {head("2 · Sizing")}
       {item("/transformers", "🔌", "Transformer sizing")}
