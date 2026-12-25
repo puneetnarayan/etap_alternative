@@ -22,7 +22,8 @@ export default function PlaceBar() {
     <span data-place style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, minWidth: 0 }}>
       <Link href="/ecr" title={`${project.name} › ${ecr.name}: open the ECR page`} style={{ color: "#222", textDecoration: "none", maxWidth: 190, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", background: project.practice ? "#FFF1C9" : "#EEF4FB", border: "1px solid #CFE0F3", borderRadius: 6, padding: "1px 7px" }}>{project.practice ? "🎓 Practice" : <>{project.name} › <b>{ecr.name}</b></>}</Link>
       {pick("PMCC", BLUE, pmcc?.id, ecr.pmccs, "pmcc")}{pick("IMCC list", TEAL, imcc?.id, ecr.imccs, "imcc")}
-      {needsSaving(project) && <button type="button" onClick={() => saveToFile([project], { assumptions, basis })} aria-label="Save project to a file" title="The project has changes that are not saved to a file yet. It is kept in this browser only: click to save a file." style={{ background: "#FFE9B8", padding: "0 6px", fontSize: 13 }}>💾</button>}
+      {st.mode === "database" && !project.practice ? <span data-saved role="status" title={st.error || (st.saving ? "Your changes are on their way to the database" : "Everything is stored in the database")} style={{ fontSize: 11.5, whiteSpace: "nowrap", color: st.error ? "#b3261e" : "#555" }}>{st.error ? "⚠ Not saved" : st.saving ? "☁ Saving…" : "☁ Saved"}</span>
+        : needsSaving(project) && <button type="button" onClick={() => saveToFile([project], { assumptions, basis })} aria-label="Save project to a file" title="The project has changes that are not saved to a file yet. It is kept in this browser only: click to save a file." style={{ background: "#FFE9B8", padding: "0 6px", fontSize: 13 }}>💾</button>}
     </span>
   );
 }

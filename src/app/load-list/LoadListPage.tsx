@@ -27,7 +27,7 @@ export default function LoadListPage() {
   const [kind, setKind] = useTab("load-list", ["pmcc", "imcc"] as const, "pmcc");
   const list = kind === "pmcc" ? listEdit : imccEdit;
   const count = (l: ListEdit, k: ListKind) => (l.raw ? gridRows(l.raw.sheet, k).length : 0);
-  const from = (l: ListEdit) => (l.raw ? `${l.raw.fileName}${l.raw.edited ? " (changed)" : ""}. Saved in this browser.` : "No list yet");
+  const from = (l: ListEdit) => (l.raw ? `${l.raw.fileName}${l.raw.edited ? " (changed)" : ""}. Saved.` : "No list yet");
   const tabs = <Tabs inline tabs={[{ key: "pmcc", label: `PMCC (${count(listEdit, "pmcc")})`, title: from(listEdit) }, { key: "imcc", label: `IMCC (${count(imccEdit, "imcc")})`, title: from(imccEdit) }]} value={kind} onChange={setKind} />;
   return (
     <div>

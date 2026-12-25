@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Projects in the Neon database, with a shared password** (`docs/database.md`). Projects and ECRs are shared with the layout app; load lists, settings, IMCC feeds,
+  transformer details and the design basis have tables of their own. Every change is saved by itself; other computers see it. Projects that are only in the browser
+  are copied after a click on "Copy to the database". The transformers of the layout app are offered as tags on the ECR page. Without a database the app works as before.
 - **Transformer details on the SLD:** tag, voltage ratio, vector group, impedance, make and remarks from the ECR page, in both styles and in the PDF, SVG and PNG.
 - **Projects / departments, ECRs, PMCCs, IMCCs and transformers** (`docs/projects.md`). The app opens on the Projects page. A project holds ECRs; an ECR holds
   any number of PMCCs and IMCC lists, and its transformers. The ECR page shows which PMCC feeds each IMCC incomer (Incomer 1 and 2 can come from different

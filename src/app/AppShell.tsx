@@ -13,6 +13,7 @@ import { GuidedSidebar, Palette, SideNav, TopBar, isViewKey, pageOf, type Badge,
 import { useSldModel } from "./useSldModel";
 import { kept, keep } from "./keep";
 import { readListFile } from "./readList";
+import Gate from "./projects/Gate";
 import { here, isSample, open as openPlant, openPractice, start as startPlant, usePlant } from "./projects/store";
 import PlaceBar from "./projects/PlaceBar";
 import ProjectTree from "./projects/ProjectTree";
@@ -407,7 +408,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const pinned = !narrow && (isEditor ? navPins.editor ?? false : navPins.main ?? view !== "b");
   const pin = (on: boolean) => { const v = { ...navPins, [isEditor ? "editor" : "main"]: on }; setNavPins(v); try { localStorage.setItem(NAV_KEY, JSON.stringify(v)); } catch { /* ignore */ } };
 
-  if (viewer) return <ShellContext.Provider value={ctx}>{children}</ShellContext.Provider>;
+  const gate = !plant.ready || plant.login;
+  if (viewer) return <ShellContext.Provider value={ctx}>{gate ? <Gate viewer /> : children}</ShellContext.Provider>;
   return (
     <ShellContext.Provider value={ctx}>
       <div style={{ display: "flex", flexDirection: "column", ...(isEditor ? { height: "100dvh" } : { minHeight: "100vh" }) }}>
@@ -482,13 +484,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </div>
         </>}
         </SideNav>
-        {isEditor ? <div style={{ flex: 1, minWidth: 0, position: "relative" }}>{children}</div> : <div style={{ flex: 1, minWidth: 0, padding: "6px 10px", overflowX: modern ? "auto" : undefined }}>{/* a wide table scrolls here, not the whole page */}
+        {isEditor ? <div style={{ flex: 1, minWidth: 0, position: "relative" }}>{plant.ready && children}</div> : <div style={{ flex: 1, minWidth: 0, padding: "6px 10px", overflowX: modern ? "auto" : undefined }}>{/* a wide table scrolls here, not the whole page */}
           <div style={{ maxWidth: wide ? "none" : 1100, margin: "0 auto" }}>
-            <Fragment key={plant.turn}>{children}</Fragment>
+            {plant.error && pathname !== "/" && <p role="alert" style={{ background: "#FBE3E1", color: "#222", padding: "4px 10px", borderRadius: 6, margin: "0 0 6px" }}>{plant.error}</p>}
+            {plant.ready && <Fragment key={plant.turn}>{children}</Fragment>}
           </div>
         </div>}
       </div>
       </div>
+      {gate && <Gate viewer={false} />}
       {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} onGo={goTo} onExport={onExport} hasList={!!loadList} hasImcc={!!imccList} />}
     </ShellContext.Provider>
   );
