@@ -1,12 +1,14 @@
-import { renderSetSvg, type SldModel } from "@/core";
+import { drawSet, type HvData, type SldModel, type SldStyle } from "@/core";
 
 /**
- * One A3 landscape page per set: a title block, the drawing (vector) and a footer. The libraries are loaded only when the
+ * One A3 landscape page per set (second style: then one page per transformer of the set, larger): a title block, the drawing (vector) and a footer. The libraries are loaded only when the
  * button is clicked. The text of the title block uses plain Latin-1 characters (standard PDF font).
  */
 export interface SldPdfMeta {
   fileName: string;
   standbyOn: boolean;
+  style: SldStyle;
+  hv: HvData;
 }
 
 export async function buildSldPdf(model: SldModel, meta: SldPdfMeta): Promise<Blob> {
@@ -19,14 +21,16 @@ export async function buildSldPdf(model: SldModel, meta: SldPdfMeta): Promise<Bl
   holder.style.cssText = "position:fixed;left:-99999px;top:0;width:10px;height:10px;overflow:hidden";
   document.body.appendChild(holder);
   try {
-    for (let i = 0; i < model.sets.length; i++) {
-      const set = model.sets[i];
+    const pages = model.sets.flatMap((set) => [{ set, section: undefined as number | undefined }, ...(meta.style === "ansi" ? set.sections.map((_, section) => ({ set, section })) : [])]);
+    for (let i = 0; i < pages.length; i++) {
+      const { set, section } = pages[i];
       if (i > 0) doc.addPage("a3", "landscape");
       doc.setDrawColor(43, 50, 56);
+      doc.setLineWidth(0.2); // the drawing of the page before leaves its own width
       doc.rect(8, 8, PW - 16, PH - 16);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(15);
-      doc.text(`Single-line diagram - set ${set.index} of ${model.sets.length}`, 14, 19);
+      doc.text(`Single-line diagram - set ${set.index} of ${model.sets.length}${section === undefined ? "" : `, transformer ${set.sections[section].name}`}`, 14, 19);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(10);
       const head = [
@@ -35,7 +39,7 @@ export async function buildSldPdf(model: SldModel, meta: SldPdfMeta): Promise<Bl
         `Source: ${meta.fileName || "load list"}`,
       ];
       head.forEach((t, k) => doc.text(t, 14, 26 + k * 5));
-      const holderSvg = renderSetSvg(model, set, { standbyOn: meta.standbyOn });
+      const holderSvg = drawSet(model, set, { standbyOn: meta.standbyOn, style: meta.style, hv: meta.hv, section });
       const el = new DOMParser().parseFromString(holderSvg.svg, "image/svg+xml").documentElement;
       holder.replaceChildren(el);
       const boxX = 12;
@@ -49,7 +53,7 @@ export async function buildSldPdf(model: SldModel, meta: SldPdfMeta): Promise<Bl
       doc.setFontSize(8);
       doc.setTextColor(90, 100, 110);
       doc.text("Preliminary - not for construction. Currents at 415 V, indicative CT primaries (primary/1/1 A); cable sizes, fault level, LSIG settings, Icu and Ics are not covered.", 14, PH - 11);
-      doc.text(`Sheet ${i + 1} of ${model.sets.length}`, PW - 14, PH - 11, { align: "right" });
+      doc.text(`Sheet ${i + 1} of ${pages.length}`, PW - 14, PH - 11, { align: "right" });
       doc.setTextColor(0, 0, 0);
     }
   } finally {

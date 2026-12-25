@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  boqMatrixTables, equipmentLines, feederSchedule, fmtInt, fmtPct, renderSetSvg,
+  boqMatrixTables, drawSet, equipmentLines, feederSchedule, fmtInt, fmtPct,
 } from "@/core";
 import { useShell } from "../AppShell";
 import { Tabs, useTab } from "../chrome";
 import { useSldModel } from "../useSldModel";
 import { buildSldPdf } from "./pdf";
 import { BORDER, BoqMatrixView, FeederTable } from "./SldParts";
+import { HvPanel, SectionButtons, StyleButtons, useSldStyle } from "./SldStyle";
 import SldWorkspace from "./SldWorkspace";
 
 const BAD = "#b3261e";
@@ -27,6 +28,9 @@ function downloadBlob(blob: Blob, filename: string) {
 export default function SldPage() {
   const { loadList, assumptions, basis, view, exportRequest, clearExport } = useShell();
   const { parsed, rows, stored, levels, V, setVoltage, model } = useSldModel({ loadList, assumptions, basis });
+  const st = useSldStyle();
+  const { style, hv } = st;
+  const suffix = style === "ansi" ? "_style2" : "";
   const [standbyOn, setStandbyOn] = useState(false);
   const [fit, setFit] = useState(true);
   const [showBoq, setShowBoq] = useState(false);
@@ -39,9 +43,9 @@ export default function SldPage() {
     if (!model) return;
     setPdf({ kind: "busy" });
     try {
-      const blob = await buildSldPdf(model, { fileName: loadList?.fileName ?? "", standbyOn });
+      const blob = await buildSldPdf(model, { fileName: loadList?.fileName ?? "", standbyOn, style, hv });
       const base = (loadList?.fileName ?? "load_list").replace(/\.xlsx$/i, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "load_list";
-      const name = `${base}_SLD_${V}V.pdf`;
+      const name = `${base}_SLD_${V}V${suffix}.pdf`;
       downloadBlob(blob, name);
       setPdf({ kind: "done", text: name });
     } catch (e) {
@@ -73,10 +77,11 @@ export default function SldPage() {
     if (!set) return;
     setPdf({ kind: "busy" });
     try {
-      const { svg, width, height } = renderSetSvg(model, set, { standbyOn });
+      const section = st.sectionOf(index);
+      const { svg, width, height } = drawSet(model, set, { standbyOn, style, hv, section });
       const { pngBlob, svgBlob } = await import("./export");
       const base = (loadList?.fileName ?? "load_list").replace(/\.xlsx$/i, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "load_list";
-      const name = `${base}_SLD_${V}V_set${index}.${kind}`;
+      const name = `${base}_SLD_${V}V_set${index}${section === undefined ? "" : `_${set.sections[section]?.name ?? ""}`}${suffix}.${kind}`;
       downloadBlob(kind === "svg" ? svgBlob(svg) : await pngBlob(svg, width, height), name);
       setPdf({ kind: "done", text: name });
     } catch (e) {
@@ -88,12 +93,12 @@ export default function SldPage() {
 
   // A download chosen in the Export menu of the top bar runs here (it needs this model); once, then the request is cleared.
   useEffect(() => {
-    if (!exportRequest || !model) return;
+    if (!exportRequest || !model || !st.ready) return;
     const k = exportRequest;
     clearExport();
     if (k === "sld-pdf") void makePdf(); else void makeSchedule(k);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exportRequest, model]);
+  }, [exportRequest, model, st.ready]);
 
   if (!loadList) return <p>No load list yet: add one at the top of the sidebar (.xlsx).</p>;
   if (!rows) return <p role="alert" style={{ color: BAD }}>{parsed?.errors.join(" ")}</p>;
@@ -113,7 +118,7 @@ export default function SldPage() {
   if (view === "b") {
     return (
       <SldWorkspace
-        model={model} levels={levels} V={V} setVoltage={setVoltage} standbyOn={standbyOn} setStandbyOn={setStandbyOn}
+        st={st} model={model} levels={levels} V={V} setVoltage={setVoltage} standbyOn={standbyOn} setStandbyOn={setStandbyOn}
         busy={pdf.kind === "busy"} status={pdf} onPdf={() => void makePdf()} onSchedule={(w) => void makeSchedule(w)} onSet={(i, k) => void exportSet(i, k)}
         notes={<>{info}</>}
       />
@@ -139,11 +144,13 @@ export default function SldPage() {
         {!tabbed && <label title="Show the BOQ matrix below the drawings: quantity by rating, transformer set and bus section (the same tables as the BOQ matrix sheet of the equipment workbook).">
           <input type="checkbox" checked={showBoq} onChange={(e) => setShowBoq(e.target.checked)} /> Show BOQ matrix
         </label>}
-        {!tabbed && <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy"}>Download PDF (one A3 page per set)</button>}
+        {!tabbed && <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy"}>{style === "ansi" ? "Download PDF (A3: each set, then each transformer)" : "Download PDF (one A3 page per set)"}</button>}
         {!tabbed && <button type="button" onClick={() => void makeSchedule("breaker")} disabled={pdf.kind === "busy"}>Download breaker and CT schedule (Excel)</button>}
         {!tabbed && <button type="button" onClick={() => void makeSchedule("load")} disabled={pdf.kind === "busy"}>Download motor and feeder schedule with load summary (Excel)</button>}
         {!tabbed && <button type="button" onClick={() => void makeSchedule("equipment")} disabled={pdf.kind === "busy"}>Download panel schedule, equipment schedule and BOQ (Excel)</button>}
       </p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}><span>Drawing style:</span><StyleButtons st={st} /></div>
+      <HvPanel st={st} />
       <div aria-live="polite">
         {pdf.kind === "busy" && <p>Preparing the file…</p>}
         {pdf.kind === "done" && <p>✔ Downloaded: <b>{pdf.text}</b></p>}
@@ -154,7 +161,7 @@ export default function SldPage() {
 
       <style>{".sld-fit svg{display:block;width:100%;height:100%}"}</style>
       {(!tabbed || ctab === "drawings") && model.sets.map((set) => {
-        const { svg, width } = renderSetSvg(model, set, { standbyOn });
+        const { svg, width, height } = drawSet(model, set, { standbyOn, style, hv, section: st.sectionOf(set.index) });
         const sched = feederSchedule(set);
         return (
           <section key={set.index} style={{ margin: "18px 0", border: BORDER, borderRadius: 8, padding: 8 }} aria-label={`SLD page ${set.index}`}>
@@ -163,13 +170,14 @@ export default function SldPage() {
               {set.size} transformers, load {fmtInt(set.kva)} kVA of {fmtInt(set.capacityKva)} kVA capacity ({fmtPct((set.kva / set.capacityKva) * 100)} %)
               {standbyOn && <> — with standby {fmtInt(set.kvaWithStandby)} kVA: <b style={{ color: set.withinLimitWithStandby ? "#1E7B34" : BAD }}>{set.withinLimitWithStandby ? "within the limits" : "OVER the limits"}</b></>}
             </p>
-            <p style={{ margin: "0 0 6px", display: "flex", gap: 10 }}>
+            <p style={{ margin: "0 0 6px", display: "flex", flexWrap: "wrap", gap: 10 }}>
               <button type="button" onClick={() => void exportSet(set.index, "svg")}>Download SVG</button>
               <button type="button" onClick={() => void exportSet(set.index, "png")}>Download PNG (2x)</button>
+              <SectionButtons st={st} set={set} />
             </p>
             {fit ? (
               // Scaled to the width and the height of the preview (the drawing keeps its proportions and is centred).
-              <div className="sld-fit" style={{ background: "#fff", border: BORDER, height: "calc(100vh - 150px)", minHeight: 320 }} dangerouslySetInnerHTML={{ __html: svg }} />
+              <div className="sld-fit" style={{ background: "#fff", border: BORDER, ...(style === "ansi" ? { aspectRatio: `${width} / ${height}`, width: "100%", boxSizing: "border-box", maxHeight: "max(320px, calc(100vh - 150px))" } : { height: "calc(100vh - 150px)", minHeight: 320 }) }} dangerouslySetInnerHTML={{ __html: svg }} />
             ) : (
               <div style={{ overflowX: "auto", background: "#fff", border: BORDER }}>
                 <div style={{ minWidth: width }} dangerouslySetInnerHTML={{ __html: svg }} />
