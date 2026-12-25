@@ -21,15 +21,14 @@ export default function LoadListPage() {
   const [kind, setKind] = useTab("load-list", ["pmcc", "imcc"] as const, "pmcc");
   const list = kind === "pmcc" ? listEdit : imccEdit;
   const count = (l: ListEdit, k: ListKind) => (l.raw ? gridRows(l.raw.sheet, k).length : 0);
+  const from = (l: ListEdit) => (l.raw ? `${l.raw.fileName}${l.raw.edited ? " (changed)" : ""}. Saved in this browser.` : "No list yet");
+  const tabs = <Tabs inline tabs={[{ key: "pmcc", label: `PMCC (${count(listEdit, "pmcc")})`, title: from(listEdit) }, { key: "imcc", label: `IMCC (${count(imccEdit, "imcc")})`, title: from(imccEdit) }]} value={kind} onChange={setKind} />;
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-        <h1 style={{ margin: "0 0 4px" }}>Load list</h1>
-        <span style={{ fontSize: 13, color: "#666" }}>{list.raw ? <>{list.raw.fileName}{list.raw.edited ? " (changed)" : ""}. Saved in this browser.</> : ""}</span>
-      </div>
-      <Tabs tabs={[{ key: "pmcc", label: `PMCC (${count(listEdit, "pmcc")})` }, { key: "imcc", label: `IMCC (${count(imccEdit, "imcc")})` }]} value={kind} onChange={setKind} />
-      {list.raw ? <ListSheet key={kind} kind={kind} list={list} /> : (
-        <div style={{ padding: "18px 4px" }}>
+      <h1 style={{ position: "absolute", width: 1, height: 1, margin: 0, overflow: "hidden", clipPath: "inset(50%)" }}>Load list</h1>{/* the top bar shows it */}
+      {list.raw ? <ListSheet key={kind} kind={kind} list={list} tabs={tabs} /> : (
+        <div>
+          {tabs}
           <p>No {kind.toUpperCase()} load list yet. Upload one at the top of the sidebar, or type it here.</p>
           <button type="button" onClick={() => startList(kind)} style={{ background: "#D5EFDD" }}>Start an empty list</button>
         </div>
@@ -40,7 +39,7 @@ export default function LoadListPage() {
 
 type Dialog = { kind: "several" } | { kind: "column"; index?: number; name?: string } | null;
 
-function ListSheet({ kind, list }: { kind: ListKind; list: ListEdit }) {
+function ListSheet({ kind, list, tabs }: { kind: ListKind; list: ListEdit; tabs: ReactNode }) {
   const { loadList, assumptions, basis, imccDesign } = useShell();
   const pmcc = kind === "pmcc";
   const { sheet, columns: defs = {} } = list.raw!;
@@ -98,42 +97,42 @@ function ListSheet({ kind, list }: { kind: ListKind; list: ListEdit }) {
   const q = useMemo(() => parseQuick(quick, { voltageV: volts }), [quick, volts]);
   const addQuick = () => { if (!q.values) return; list.change(appendLoads(sheet, kind, [q.values])); setQuick(""); setGoTo({ row: nextRow, id: "description" }); };
 
-  if (readable.length) return <p role="alert" style={{ color: BAD }}>{readable.join(" ")}</p>;
-  const btn = (text: string, run: () => void, o: { off?: boolean; tip?: string; bg?: string } = {}) => <button type="button" disabled={o.off} title={o.tip} onClick={run} style={{ background: o.off ? undefined : o.bg }}>{text}</button>;
+  if (readable.length) return <>{tabs}<p role="alert" style={{ color: BAD }}>{readable.join(" ")}</p></>;
+  const btn = (text: string, run: () => void, o: { off?: boolean; tip?: string; bg?: string; name?: string } = {}) => <button type="button" disabled={o.off} title={o.tip} aria-label={o.name} onClick={run} style={{ background: o.off ? undefined : o.bg }}>{text}</button>;
   const green = "#D5EFDD";
   return (
-    <div style={{ marginTop: 8 }}>
-      <div role="toolbar" aria-label="Sheet" style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
+    <div className="ll">
+      <style>{".ll [role=toolbar]>button,.ll [role=group] button{padding:2px 7px;font-size:13px;white-space:nowrap}.ll .quick p{display:none}.ll .quick:focus-within p{display:block}"}</style>
+      <div role="toolbar" aria-label="Sheet" style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center", marginBottom: 4 }}>
+        {tabs}
         {btn("+ Row", () => { const at = picked.at(-1); if (at === undefined || at >= nextRow - 1) setGoTo({ row: nextRow, id: LOAD_FIELDS[kind][0].id }); else { list.change(insertRow(sheet, at)); setGoTo({ row: at + 1, id: LOAD_FIELDS[kind][0].id }); } }, { bg: green, tip: "Insert a row below the selected one" })}
         {btn("+ Several…", () => setDialog({ kind: "several" }), { bg: green, tip: "Equal loads with running tags, working and standby" })}
         {btn("+ Column…", () => setDialog({ kind: "column" }), { bg: green, tip: "A column of your own, for example Area" })}
         {btn(picked.length > 1 ? `Copy ${picked.length} rows` : "Copy row", () => { list.change(copyRows(sheet, kind, picked)); setGoTo({ row: Math.max(...picked) + 1 }); }, { off: !picked.length, tip: "Copies below, without the tag" })}
         {btn(picked.length > 1 ? `Remove ${picked.length} rows` : "Remove row", () => list.change(removeRows(sheet, new Set(picked))), { off: !picked.length, bg: "#FBE3E1" })}
-        {btn("↶ Undo", list.undo, { off: !list.canUndo, tip: "Ctrl+Z" })}{btn("↷ Redo", list.redo, { off: !list.canRedo, tip: "Ctrl+Y" })}
-        <span style={{ flex: 1 }} />
-        {(toCheck > 0 || onlyFlagged) && <button type="button" aria-pressed={onlyFlagged} onClick={() => setOnlyFlagged(!onlyFlagged)} title="Show only the rows with something to check" style={{ background: onlyFlagged ? "#E08A2E" : "#FFF1CC", color: onlyFlagged ? "#fff" : undefined }}>{toCheck} to check</button>}
-        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find" aria-label="Find in the list" style={{ width: 130, padding: "4px 8px" }} />
-        {btn("Download Excel", () => void downloadList(kind, list.raw!), { tip: "The list with its dropdowns; it can be uploaded again" })}
-        {pmcc && <span role="group" aria-label="Show" style={{ display: "inline-flex", gap: 4 }}>{([[false, "Sheet only"], [true, "Sheet + SLD"]] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={split === on} onClick={() => keepSplit(on)} style={{ borderRadius: 14, background: split === on ? "#B5EAD7" : "#F3F3F1" }}>{t}</button>)}</span>}
-      </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", background: "#F3FBF5", border: "1px solid #d5e5d5", borderRadius: 8, padding: "6px 8px", marginBottom: 6, fontSize: 13 }}>
-        <label htmlFor="quick"><b>Quick entry</b></label>
-        <input id="quick" value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addQuick(); }} placeholder={pmcc ? "CEP-01, Condensate pump, 90, DOL, W" : "Condensate pump, 7.5, DOL, W"} style={{ width: "min(420px, 100%)", padding: "5px 8px" }} />
-        <span aria-live="polite" style={{ color: q.problem ? BAD : "#4b7a59" }}>
+        {btn("↶", list.undo, { off: !list.canUndo, name: "Undo", tip: "Undo (Ctrl+Z)" })}{btn("↷", list.redo, { off: !list.canRedo, name: "Redo", tip: "Redo (Ctrl+Y)" })}
+        <div className="quick" style={{ position: "relative", flex: "1 1 170px", minWidth: 0 }}>
+          <input id="quick" aria-label="Quick entry" value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addQuick(); }} placeholder={`Quick entry: ${pmcc ? "CEP-01, Condensate pump, 90, DOL, W" : "Condensate pump, 7.5, DOL, W"}`} title="Type a load in one line, with commas between the values, and press Enter" style={{ width: "100%", boxSizing: "border-box", padding: "2px 8px" }} />
+          <p aria-live="polite" style={{ position: "absolute", left: 0, top: "100%", zIndex: 6, margin: "2px 0 0", width: "max-content", maxWidth: "min(620px, 90vw)", boxSizing: "border-box", background: "#F3FBF5", border: "1px solid #b9d9c4", borderRadius: 6, boxShadow: "0 4px 12px rgba(0,0,0,.15)", padding: "4px 8px", fontSize: 13, color: q.problem ? BAD : "#3f6b4d" }}>
           {q.values ? <>Enter adds: <b>{q.values.description}</b>{q.values.tag && ` (${q.values.tag})`} · {q.values.type === "VFD" ? "Motor on VFD" : q.values.type === "Feeder" ? "Feeder" : "Motor"}{q.values.starter && ` ${q.values.starter}`}{q.values.kw !== undefined && ` · ${q.values.kw} kW`}{q.values.amps !== undefined && ` · ${q.values.amps} A`} · {q.values.voltageV} V · {q.values.status === "S" ? "Standby" : "Working"}</>
             : q.problem ?? "Commas between the values. A number is kW; write 250 A for a current."}
-        </span>
+          </p>
+        </div>
+        {(toCheck > 0 || onlyFlagged) && <button type="button" aria-pressed={onlyFlagged} onClick={() => setOnlyFlagged(!onlyFlagged)} title="Show only the rows with something to check" style={{ background: onlyFlagged ? "#E08A2E" : "#FFF1CC", color: onlyFlagged ? "#fff" : undefined }}>{toCheck} to check</button>}
+        <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find" aria-label="Find in the list" style={{ width: 84, padding: "2px 8px" }} />
+        {btn("⬇ Excel", () => void downloadList(kind, list.raw!), { name: "Download Excel", tip: "Download Excel: the list with its dropdowns; it can be uploaded again" })}
+        {pmcc && <span role="group" aria-label="Show" style={{ display: "inline-flex", gap: 4 }}>{([[false, "Sheet only"], [true, "Sheet + SLD"]] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={split === on} onClick={() => keepSplit(on)} style={{ borderRadius: 14, background: split === on ? "#B5EAD7" : "#F3F3F1" }}>{t}</button>)}</span>}
       </div>
       <SheetGrid
         label={`${kind.toUpperCase()} load list`} columns={columns} lines={lines} nextRow={nextRow} onEdit={onEdit} onSelect={pick} goTo={goTo} find={find} onlyFlagged={onlyFlagged} onUndo={list.undo} onRedo={list.redo}
-        groupTitles={{ in: "Your entries", own: "Your columns", out: pmcc ? `Calculated${levels.length > 1 ? ` at ${V} V` : ""}` : "Calculated" }} height={pmcc && split ? "clamp(330px, calc(100vh - 580px), 620px)" : "max(300px, calc(100vh - 260px))"}
+        groupTitles={{ in: "Your entries", own: "Your columns", out: pmcc ? `Calculated${levels.length > 1 ? ` at ${V} V` : ""}` : "Calculated" }} height={pmcc && split ? "max(260px, calc((100dvh - var(--top, 34px) - 84px) * .56))" : "max(300px, calc(100dvh - var(--top, 34px) - 70px))"}
       />
+      {pmcc && split && <SldBelow model={model} picked={picked} onPick={(row) => setGoTo({ row })} levels={levels} V={V} setVoltage={setVoltage} />}
       <details style={{ fontSize: 12.5, color: "#555", margin: "5px 0" }}><summary>Keys and tips</summary>
         Type over a cell, or press Enter or F2 to change it. Enter goes down, Tab goes right. Ctrl+C, X and V also work with Excel; pasting past the last row adds rows. Drag the small blue square down to repeat a value
         (tags count up), or press Ctrl+D. Click a row number to select the row. Orange cells need a check: point at one to see why. ▾ in a heading sorts and filters. Grey cells are results; they are preliminary and follow the design rules.
         {pmcc && " IMCC incomers are added by the app and are not shown here."}
       </details>
-      {pmcc && split && <SldBelow model={model} picked={picked} onPick={(row) => setGoTo({ row })} levels={levels} V={V} setVoltage={setVoltage} />}
       {dialog?.kind === "several" && <SeveralDialog pmcc={pmcc} volts={volts} close={() => setDialog(null)} add={(s) => { list.change(appendLoads(sheet, kind, severalLoads(s))); setGoTo({ row: nextRow }); setDialog(null); }} />}
       {dialog?.kind === "column" && <ColumnDialog sheet={sheet} defs={defs} index={dialog.index} name={dialog.name} close={() => setDialog(null)} save={(name, def) => {
         const rest = { ...defs }; if (dialog.name) delete rest[dialog.name];
@@ -161,15 +160,15 @@ function SldBelow({ model, picked, onPick, levels, V, setVoltage }: { model: Ret
   }, [row, drawing]);
   if (!model || !set || !drawing) return <p style={{ fontSize: 13 }}>No complete loads at {V} V yet, so there is no SLD to draw.</p>;
   return (
-    <section aria-label="SLD" style={{ border: "1px solid #CFE0F3", borderRadius: 8, overflow: "hidden", marginTop: 6 }}>
+    <section aria-label="SLD" style={{ border: "1px solid #CFE0F3", borderRadius: 8, overflow: "hidden", marginTop: 4 }}>
       <style>{`.sld-list [data-row] .hit{pointer-events:all}.sld-list [data-row]:not([data-row=block]){cursor:pointer}${picked.slice(0, 50).map((r) => `.sld-list [data-row="${r}"] .hit`).join(",") || ".x"}{fill:#D6E6F7;stroke:#4A86C5;stroke-width:1.5}`}</style>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", background: "#F3F8FE", borderBottom: "1px solid #CFE0F3", padding: "5px 10px", fontSize: 13 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", background: "#F3F8FE", borderBottom: "1px solid #CFE0F3", padding: "2px 10px", fontSize: 13 }}>
         <b>SLD, follows the sheet</b><span>Transformers: {model.transformers} x {fmtInt(model.ratingKva)} kVA</span>{!model.fits && <b style={{ color: BAD }}>Does not fit within the limits</b>}
         {model.sets.length > 1 && <span role="group" aria-label="Set">{model.sets.map((s) => <button key={s.index} type="button" aria-pressed={s.index === set.index} onClick={() => setIndex(s.index)} style={{ marginRight: 4, padding: "1px 9px", background: s.index === set.index ? "#B5EAD7" : "#fff" }}>Set {s.index}</button>)}</span>}
         {levels.length > 1 && levels.map((v) => <label key={v}><input type="radio" name="list-voltage" checked={v === V} onChange={() => setVoltage(v)} /> {v} V</label>)}
         <span style={{ flex: 1 }} /><Link href="/sld">Open the SLD page</Link>
       </div>
-      <div ref={box} className="sld-list" style={{ height: 310, overflow: "auto", background: "#fff" }} onClick={(e) => { const r = Number((e.target as Element).closest("[data-row]")?.getAttribute("data-row")); if (r) onPick(r); }}>
+      <div ref={box} className="sld-list" style={{ height: "max(200px, calc((100dvh - var(--top, 34px) - 84px) * .44 - 32px))", overflow: "auto", background: "#fff" }} onClick={(e) => { const r = Number((e.target as Element).closest("[data-row]")?.getAttribute("data-row")); if (r) onPick(r); }}>
         <div style={{ width: drawing.width }} dangerouslySetInnerHTML={{ __html: drawing.svg }} />
       </div>
     </section>

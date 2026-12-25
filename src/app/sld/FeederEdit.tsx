@@ -21,7 +21,7 @@ const css = (row?: number) => `
 .sld-edit [data-row] .hit{pointer-events:all}
 .sld-edit [data-row]:hover .hit{fill:#EAF3FC}
 ${row ? `.sld-edit [data-row="${row}"] .hit{fill:#D6E6F7;stroke:#4A86C5;stroke-width:1.5}` : ""}
-.fe{position:fixed;right:0;top:44px;bottom:0;width:min(310px,100vw);box-sizing:border-box;overflow:auto;background:#fff;color:#222;border-left:1px solid #d6d5cd;box-shadow:-4px 0 14px rgba(0,0,0,.12);padding:10px 12px;z-index:20;font-size:13px}
+.fe{position:fixed;right:0;top:var(--top,34px);bottom:0;width:min(310px,100vw);box-sizing:border-box;overflow:auto;background:#fff;color:#222;border-left:1px solid #d6d5cd;box-shadow:-4px 0 14px rgba(0,0,0,.12);padding:10px 12px;z-index:20;font-size:13px}
 .fe label{display:block;margin:0 0 7px}.fe label>span{display:block;color:#666;font-size:12px;margin-bottom:2px}
 .fe input,.fe select{width:100%;box-sizing:border-box;padding:5px 7px;font:inherit;border:1px solid #d9cf9f;border-radius:6px;background:#FFF9DB;color:#222}
 .fe [aria-invalid=true]{border-color:#b3261e}.fe .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fe .bad{color:#b3261e;margin:0 0 8px}

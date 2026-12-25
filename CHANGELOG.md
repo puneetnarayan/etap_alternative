@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **More room for the work:** ☰ in the top bar shows the sidebar when you point at it, and 📌 pins or unpins it (kept in this browser; the SLD editor has its
+  own setting). The icon-only sidebar is gone. The page name and status moved into the top bar, which stays in view. The load list has one toolbar line,
+  and sheet and SLD fill the window. The explanation of each page opens with "About this page"; calculation pages use the full width.
 - **Load list as a sheet** (`/load-list`): the PMCC and IMCC lists in an Excel-like table with dropdowns, copy and paste with Excel, fill down, sort, filter,
   find, undo and redo. Quick entry line, "Several" equal loads with running tags, your own columns, cells to check marked, calculated current, breaker and
   bus beside each load, and the SLD below. A list can also be started from empty. The Excel download now has dropdowns. See `docs/load-list-sheet.md`.

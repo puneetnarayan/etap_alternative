@@ -111,7 +111,7 @@ export default function SldWorkspace(p: WorkspaceProps) {
               onPointerDown={(e) => { press.current = { x: e.clientX, y: e.clientY, on: pickedAt(e.target) }; drag.current = { x: e.clientX, y: e.clientY }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
               onPointerMove={(e) => { const d = drag.current; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; drag.current = { x: e.clientX, y: e.clientY }; setT((o) => ({ ...o, x: o.x + dx, y: o.y + dy })); }}
               onPointerUp={(e) => { drag.current = null; const d = press.current; press.current = null; if (d?.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) p.onPick(d.on); }}
-              style={{ position: "relative", overflow: "hidden", background: "#fff", border: BORDER, borderRadius: 8, height: "calc(100vh - 250px)", minHeight: 320, cursor: "grab", touchAction: "none" }}
+              style={{ position: "relative", overflow: "hidden", background: "#fff", border: BORDER, borderRadius: 8, height: "calc(100dvh - var(--top, 34px) - 204px)", minHeight: 320, cursor: "grab", touchAction: "none" }}
             >
               <div style={{ position: "absolute", inset: 0, transformOrigin: "0 0", transform: `translate(${t.x}px, ${t.y}px) scale(${t.s})` }} dangerouslySetInnerHTML={{ __html: svg }} />
             </div>
