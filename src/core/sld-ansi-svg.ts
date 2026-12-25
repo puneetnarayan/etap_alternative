@@ -1,4 +1,4 @@
-import { renderSetSvg, type SldSvg } from "./sld-svg";
+import { feederStart, renderSetSvg, type SldSvg } from "./sld-svg";
 import type { SldFeeder, SldModel, SldSet } from "./sld";
 
 /**
@@ -187,7 +187,7 @@ export function renderSetAnsiSvg(model: SldModel, set: SldSet, opts: DrawOptions
     }
     g += text(r, LV - 50, `BUS ${s.name}`, { c: M, b: true, s: 15, a: "end" }) + text(r, LV - 31, `${v(h.lvBusA)} A, ${model.secondaryV} V, 3P, ${v(h.lvBusKa)} kA`, { a: "end" }) + text(r, LV - 13, `load ${fmt(s.kva)} kVA, ${s.loadingPct.toFixed(1)} %`, { a: "end" });
     g += line(sx, LV, r, LV, G, 4);
-    s.feeders.forEach((f, i) => { g += feeder(model, f, sx + COL / 2 + i * COL - 14, on); });
+    s.feeders.forEach((f, i) => { const fx = sx + COL / 2 + i * COL - 14; g += feederStart(f, fx - COL / 2 + 6, LV + 4, COL - 4, 390) + feeder(model, f, fx, on) + "</g>"; });
     if (k < secs.length - 1) g += coupler(first + k, r + GAP / 2);
   });
   if (stubL) g += line(20, LV, secs[0].x, LV, G, 1.8) + text(20, LV + 20, set.couplers[first - 1] ?? "", { b: true, s: 12 }) + text(20, LV + 34, `to ${set.sections[first - 1].name}`, { s: 11 });

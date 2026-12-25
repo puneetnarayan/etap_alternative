@@ -1,7 +1,8 @@
 import { DEFAULT_MCC_ASSUMPTIONS, sanitizeDesignBasis, type DesignBasisSettings, type MccAssumptions } from "@/core";
+import { keep, kept } from "./keep";
 
 /**
- * The design basis (the shared MCC assumptions and the design-basis settings), kept for this browser tab so that a reload
+ * The design basis (the shared MCC assumptions and the design-basis settings), kept in the browser so that a reload
  * keeps the values edited on the Design basis page. Reads never throw and every value is checked.
  */
 const KEY = "opd:design-basis:v1";
@@ -20,13 +21,13 @@ export function sanitizeAssumptions(raw: unknown): MccAssumptions {
 }
 
 export function saveBasis(s: StoredBasis): void {
-  try { sessionStorage.setItem(KEY, JSON.stringify({ ...s, basis: { ...s.basis, mpcbMaxA: s.basis.mpcbMaxA ?? 0 } })); } // 0 = no limit (undefined would be dropped and read back as the default)
+  try { keep(KEY, JSON.stringify({ ...s, basis: { ...s.basis, mpcbMaxA: s.basis.mpcbMaxA ?? 0 } })); } // 0 = no limit (undefined would be dropped and read back as the default)
    catch { /* storage unavailable: values last until the page is reloaded */ }
 }
 
 export function loadBasis(): StoredBasis | null {
   try {
-    const t = sessionStorage.getItem(KEY);
+    const t = kept(KEY);
     if (!t) return null;
     const j = JSON.parse(t) as Record<string, unknown>;
     return { assumptions: sanitizeAssumptions(j.assumptions), basis: sanitizeDesignBasis(j.basis) };

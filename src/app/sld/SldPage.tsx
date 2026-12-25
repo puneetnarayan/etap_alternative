@@ -11,6 +11,7 @@ import { buildSldPdf } from "./pdf";
 import { BORDER, BoqMatrixView, FeederTable } from "./SldParts";
 import { HvPanel, SectionButtons, StyleButtons, useSldStyle } from "./SldStyle";
 import SldWorkspace from "./SldWorkspace";
+import FeederEdit, { pickedAt, type Picked } from "./FeederEdit";
 
 const BAD = "#b3261e";
 
@@ -26,13 +27,14 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 export default function SldPage() {
-  const { loadList, assumptions, basis, view, exportRequest, clearExport } = useShell();
+  const { loadList, assumptions, basis, view, exportRequest, clearExport, listEdit } = useShell();
   const { parsed, rows, stored, levels, V, setVoltage, model } = useSldModel({ loadList, assumptions, basis });
   const st = useSldStyle();
   const { style, hv } = st;
   const suffix = style === "ansi" ? "_style2" : "";
   const [standbyOn, setStandbyOn] = useState(false);
   const [fit, setFit] = useState(true);
+  const [picked, setPicked] = useState<Picked>(null);
   const [showBoq, setShowBoq] = useState(false);
   const [ctab, setCtab] = useTab("sld", ["drawings", "boq", "notes"] as const, "drawings"); // view C
   const [pdf, setPdf] = useState<{ kind: "idle" | "busy" | "done" | "error"; text?: string }>({ kind: "idle" });
@@ -102,7 +104,8 @@ export default function SldPage() {
 
   if (!loadList) return <p>No load list yet: add one at the top of the sidebar (.xlsx).</p>;
   if (!rows) return <p role="alert" style={{ color: BAD }}>{parsed?.errors.join(" ")}</p>;
-  if (!model) return <p>No loads at {V} V, so there is nothing to draw.</p>;
+  const edit = <FeederEdit list={listEdit} model={model} V={V} picked={picked} setPicked={setPicked} fileName={loadList.fileName} />;
+  if (!model) return <div>{edit}<p>No loads at {V} V, so there is nothing to draw.</p></div>;
 
   const info = (
     <>
@@ -120,7 +123,7 @@ export default function SldPage() {
       <SldWorkspace
         st={st} model={model} levels={levels} V={V} setVoltage={setVoltage} standbyOn={standbyOn} setStandbyOn={setStandbyOn}
         busy={pdf.kind === "busy"} status={pdf} onPdf={() => void makePdf()} onSchedule={(w) => void makeSchedule(w)} onSet={(i, k) => void exportSet(i, k)}
-        notes={<>{info}</>}
+        notes={<>{info}</>} edit={edit} onPick={setPicked}
       />
     );
   }
@@ -160,6 +163,7 @@ export default function SldPage() {
       {(!tabbed || ctab === "notes") && info}
 
       <style>{".sld-fit svg{display:block;width:100%;height:100%}"}</style>
+      {(!tabbed || ctab === "drawings") && edit}
       {(!tabbed || ctab === "drawings") && model.sets.map((set) => {
         const { svg, width, height } = drawSet(model, set, { standbyOn, style, hv, section: st.sectionOf(set.index) });
         const sched = feederSchedule(set);
@@ -177,15 +181,15 @@ export default function SldPage() {
             </p>
             {fit ? (
               // Scaled to the width and the height of the preview (the drawing keeps its proportions and is centred).
-              <div className="sld-fit" style={{ background: "#fff", border: BORDER, ...(style === "ansi" ? { aspectRatio: `${width} / ${height}`, width: "100%", boxSizing: "border-box", maxHeight: "max(320px, calc(100vh - 150px))" } : { height: "calc(100vh - 150px)", minHeight: 320 }) }} dangerouslySetInnerHTML={{ __html: svg }} />
+              <div className="sld-fit sld-edit" onClick={(e) => { const x = pickedAt(e.target); if (x) setPicked(x); }} style={{ background: "#fff", border: BORDER, ...(style === "ansi" ? { aspectRatio: `${width} / ${height}`, width: "100%", boxSizing: "border-box", maxHeight: "max(320px, calc(100vh - 150px))" } : { height: "calc(100vh - 150px)", minHeight: 320 }) }} dangerouslySetInnerHTML={{ __html: svg }} />
             ) : (
-              <div style={{ overflowX: "auto", background: "#fff", border: BORDER }}>
+              <div className="sld-edit" onClick={(e) => { const x = pickedAt(e.target); if (x) setPicked(x); }} style={{ overflowX: "auto", background: "#fff", border: BORDER }}>
                 <div style={{ minWidth: width }} dangerouslySetInnerHTML={{ __html: svg }} />
               </div>
             )}
             <details style={{ marginTop: 8 }}>
               <summary>Feeder schedule of this set ({sched.length} feeders)</summary>
-              <FeederTable sched={sched} />
+              <FeederTable sched={sched} rows={set.sections.flatMap((x) => x.feeders.map((f) => f.rowNumber))} onEdit={(row) => setPicked({ kind: "row", row })} />
             </details>
           </section>
         );

@@ -65,3 +65,15 @@ The SLD page has two drawing styles (buttons "Drawing style", kept in the browse
 - The HV side is **not project data**. Twelve boxes on the page (HV bus, breaker, CTs, cable, isolator, impedance, LV bus ratings) take free text, the same for every transformer; blank is drawn as "TBP" (to be provided). Nothing is calculated or checked from them, and the Excel files and BOQ do not include HV equipment.
 - The lockout relay 86 trips the HV breaker and the LV incomer ACB (user's decision; the reference drawing trips the HV breaker only). The relay functions (50/51, 50G, 51N, 87) and the delta / earthed-star connection are those of the reference drawing, confirmed by the user for the present stage. Relay settings are not covered.
 - A set is wide, so one transformer can be shown alone, and the PDF has one A3 sheet per set followed by one sheet per transformer. File names end with `_style2`.
+
+## Changing the design on the SLD
+
+Click a feeder (or **Edit** in the feeder schedule). A value is used on Enter or on leaving the field. The change is written into the load list
+(`src/core/load-edit.ts`), which is the one source of the design, and everything is worked out again from it: no page keeps its own copy.
+
+- Breaker, CT, bus and number of transformers are results of the design rules and cannot be typed. An edit can move feeders to another bus, because the
+  loads are distributed again.
+- PMCC/IMCC blocks are set on the Transformer sizing page; IMCC incomers come from the IMCC list. Neither can be changed on the SLD.
+- Values that could not be calculated are refused with the reason. Undo keeps the last 100 changes until the page is reloaded.
+- Storage (`src/app/keep.ts`): in this browser only, not on a server. Each tab works on its own copy; a new tab starts with the state saved last.
+- "Download load list" gives an Excel file with the values only (not the formatting of the uploaded file) that can be uploaded again.

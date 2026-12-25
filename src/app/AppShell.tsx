@@ -8,7 +8,8 @@ import { DEFAULT_MCC_ASSUMPTIONS, type MccAssumptions } from "@/core/mcc-breaker
 import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "@/core/design-basis";
 import { loadBasis, saveBasis } from "./designBasisStore";
 import { DEFAULT_ACB_MAX_LOADING, DEFAULT_INCOMER_ACB_A, INCOMER_ACB_OPTIONS, appendFeedersToSheet, designImccs, imccFeederRows, parseImccLoadList, planIntake, type ImccDesignSet, type ImccFeederRow } from "@/core";
-import { loadLoadList, saveLoadList, type StoredLoadList } from "./loadListStore";
+import { forget, keep, kept } from "./keep";
+import { forgetLoadList, loadLoadList, saveLoadList, type StoredLoadList } from "./loadListStore";
 import { Crumb, GuidedSidebar, Palette, TopBar, isViewKey, pageOf, type Badge, type ExportKind, type ViewKey } from "./chrome";
 import { useSldModel } from "./useSldModel";
 import type { SldModel } from "@/core";
@@ -67,10 +68,14 @@ interface Shell {
   setView: (v: ViewKey) => void;
   /** A download asked for in the Export menu that the SLD page runs (it needs the SLD model). */
   exportRequest: ExportKind | null;
+  /** The uploaded load list and the ways to change it (without the IMCC incomers that are added to `loadList`). */
+  listEdit: ListEdit;
   clearExport: () => void;
   /** The SLD model of the current load list (views A, B, C; null in the classic view or without a list). */
   sldModel: SldModel | null;
 }
+
+export interface ListEdit { raw: StoredLoadList | null; canUndo: boolean; canRedo: boolean; change: (sheet: unknown[][]) => void; undo: () => void; redo: () => void }
 
 const ShellContext = createContext<Shell | null>(null);
 export const useShell = () => {
@@ -122,6 +127,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { if (basisLoaded) saveBasis({ assumptions, basis }); }, [assumptions, basis, basisLoaded]);
   const [rawList, setLoadList] = useState<StoredLoadList | null>(null);
+  // Changes made on the SLD: the load list itself changes, so everything worked out from it follows.
+  const [listPast, setListPast] = useState<StoredLoadList[]>([]);
+  const [listFuture, setListFuture] = useState<StoredLoadList[]>([]);
+  const putList = (l: StoredLoadList) => { setLoadList(l); saveLoadList(l.fileName, l.sheet, l.edited); setStatus({ kind: "idle" }); };
+  const listEdit: ListEdit = {
+    raw: rawList, canUndo: listPast.length > 0, canRedo: listFuture.length > 0,
+    change: (sheet) => { if (!rawList || sheet === rawList.sheet) return; setListPast((p) => [...p.slice(-99), rawList]); setListFuture([]); putList({ ...rawList, sheet, edited: true }); },
+    undo: () => { const l = listPast.at(-1); if (!l || !rawList) return; setListPast((p) => p.slice(0, -1)); setListFuture((f) => [rawList, ...f]); putList(l); },
+    redo: () => { const l = listFuture[0]; if (!l || !rawList) return; setListFuture((f) => f.slice(1)); setListPast((p) => [...p, rawList]); putList(l); },
+  };
+  const clearLists = () => {
+    if (!window.confirm("Remove the PMCC and IMCC load lists from this browser?" + (rawList?.edited ? "\n\nThe load list was changed here. Download it first (SLD page) if you need it." : ""))) return;
+    setLoadList(null); setImccList(null); setListPast([]); setListFuture([]); setIntakeNotice(""); setLoadError(""); forgetLoadList(); forget(IMCC_LIST_KEY);
+  };
   const [imccList, setImccList] = useState<StoredLoadList | null>(null);
   const [imccError, setImccError] = useState("");
   const [intakeNotice, setIntakeNotice] = useState("");
@@ -149,7 +168,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // Read after mount: the server render has no browser storage.
   useEffect(() => {
     setLoadList(loadLoadList());
-    try { const t = sessionStorage.getItem(IMCC_LIST_KEY); if (t) setImccList(JSON.parse(t) as StoredLoadList); } catch { /* none */ }
+    try { const t = kept(IMCC_LIST_KEY); if (t) setImccList(JSON.parse(t) as StoredLoadList); } catch { /* none */ }
     try {
       const t = localStorage.getItem(IMCC_KEY);
       if (t) { const v = JSON.parse(t) as { auto?: boolean; acb?: number; inc?: number }; setAutoFeedersState(v.auto !== false); if (typeof v.acb === "number" && v.acb > 0 && v.acb <= 1) setAcbMaxLoadingState(v.acb); if ((INCOMER_ACB_OPTIONS as readonly number[]).includes(v.inc as number)) setIncomerAcbState(v.inc as number); }
@@ -206,6 +225,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       );
       if (!ok) return;
     }
+    if (plan.pmcc !== undefined && rawList?.edited && !window.confirm("The load list was changed on the SLD. Replace it with the new file? The changes are lost unless you downloaded the list.")) return;
     const lines: string[] = [];
     try {
       if (plan.pmcc !== undefined) {
@@ -213,6 +233,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         const sheet = (await readSheet(await f.arrayBuffer())).map((r) => [...r]);
         saveLoadList(f.name, sheet);
         setLoadList({ fileName: f.name, sheet });
+        setListPast([]); setListFuture([]);
         setStatus({ kind: "idle" });
         lines.push(`PMCC: ${f.name}`);
       }
@@ -222,7 +243,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         const parsed = parseImccLoadList(sheet);
         if (parsed.errors.length) throw new Error(`IMCC file "${f.name}": ${parsed.errors.join(" ")}`);
         setImccList({ fileName: f.name, sheet });
-        try { sessionStorage.setItem(IMCC_LIST_KEY, JSON.stringify({ fileName: f.name, sheet })); } catch { /* ignore */ }
+        keep(IMCC_LIST_KEY, JSON.stringify({ fileName: f.name, sheet }));
         lines.push(`IMCC: ${f.name}`);
       }
       setIntakeNotice(lines.join(" · "));
@@ -263,7 +284,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   };
   const goTo = (href: string) => router.push(href);
 
-  const ctx = useMemo(() => ({ status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model }), [view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo(() => ({ status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model, listEdit }), [rawList, listPast, listFuture, view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sidebar tabs: pastel, with a coloured bar on the active one.
   const tab = (active: boolean, activeBg: string, bar = "#B8AE96", idleBg = "transparent") => ({
     display: "flex", alignItems: "center", gap: 10, padding: "6px 8px", borderRadius: 8, textDecoration: "none", color: "#222",
@@ -290,7 +311,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         {isOpen
           ? (
             <>
-              <div>PMCC: {loadList ? <b>{loadList.fileName}</b> : "none"}</div>
+              <div>PMCC: {loadList ? <><b>{loadList.fileName}</b>{loadList.edited ? " (changed)" : ""}</> : "none"}</div>
               <div>IMCC: {imccList ? <b>{imccList.fileName}</b> : "none"}</div>
               <div style={{ opacity: 0.75 }}>Drop or click to add or replace (name starts with PMCC or IMCC)</div>
             </>
@@ -306,6 +327,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <div style={{ fontSize: 12, padding: "4px 6px 0" }}>
           Samples:{" "}
           <a href="/PMCC_sample_load_list.xlsx" download>PMCC</a> · <a href="/IMCC_sample_load_list.xlsx" download>IMCC</a>
+          {(rawList || imccList) && <> · <button type="button" onClick={clearLists} title="Remove both load lists from this browser" style={{ border: "none", background: "none", padding: 0, font: "inherit", color: "#b3261e", textDecoration: "underline", cursor: "pointer" }}>Clear lists</button></>}
         </div>
       )}
 
