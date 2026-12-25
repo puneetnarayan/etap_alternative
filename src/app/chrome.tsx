@@ -36,6 +36,7 @@ export const PAGES: PageInfo[] = [
   { href: "/imcc", label: "IMCC design", section: "Sizing", keywords: "imcc incomer acb" },
   { href: "/mcc-load-list", label: "MCC load list / breaker selection", section: "Selection", keywords: "mccb acb mpcb breaker" },
   { href: "/sld", label: "Single-line diagram", section: "Outputs", keywords: "sld drawing ct relay boq matrix schedule svg png pdf" },
+  { href: "/editor", label: "SLD editor", section: "Outputs", keywords: "draw edit symbols library busbar project connect 33 kv" },
   { href: "/bom", label: "BOM", section: "Outputs", keywords: "bill of materials class" },
   { href: "/load-flow", label: "Load flow", section: "Later", keywords: "analysis draft" },
   { href: "/format/pmcc", label: "PMCC input format", section: "Help", keywords: "load list format columns" },
@@ -183,6 +184,7 @@ export function GuidedSidebar(p: {
       {item("/mcc-load-list", "🗄️", "MCC load list / breakers")}
       {head("4 · Outputs")}
       {item("/sld", "📐", "Single-line diagram")}
+      {item("/editor", "✏️", "SLD editor")}
       {item("/bom", "📋", "BOM")}
       {head("Later")}
       <div title="Cable schedule waits for your data (ampacity, derating, rules)" style={{ display: "flex", gap: 8, padding: "6px 8px", color: "#898781" }}><span aria-hidden>🔌</span>{open && <span>Cable schedule</span>}{open && <span style={{ marginLeft: "auto", fontSize: 11, borderRadius: 9, padding: "1px 7px", ...TONES.mute }}>no data</span>}</div>

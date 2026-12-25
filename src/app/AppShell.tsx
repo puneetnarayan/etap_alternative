@@ -135,6 +135,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [exportRequest, setExportRequest] = useState<ExportKind | null>(null);
   const [sideOpen, setSideOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [editorNav, setEditorNav] = useState(false);
   useEffect(() => { try { const v = localStorage.getItem(VIEW_KEY); if (isViewKey(v)) setViewState(v); } catch { /* classic */ } }, []);
   const setView = (v: ViewKey) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ } };
   // View B and narrow screens start with the icon column, the others with the full sidebar.
@@ -328,57 +329,64 @@ export default function AppShell({ children }: { children: ReactNode }) {
     ...(CALC_PAGES.includes(pathname) ? [hasData ? { text: "calculated", tone: "ok" as const } : { text: "no data", tone: "warn" as const }] : []),
   ];
   const modern = view !== "classic";
+  // The SLD editor fills the window; its own panels need the room, so the main sidebar starts as icons there.
+  const isEditor = pathname === "/editor";
+  const navOpen = isEditor ? editorNav : open;
+  const setNavOpen = isEditor ? setEditorNav : setOpen;
 
   return (
     <ShellContext.Provider value={ctx}>
-      <div style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
+      <div style={{ display: "flex", flexDirection: "column", ...(isEditor ? { height: "100dvh" } : { minHeight: "100vh" }) }}>
       <TopBar
         view={view} setView={setView} pmcc={loadList?.fileName ? (rawList?.fileName ?? loadList.fileName) : undefined} imcc={imccList?.fileName}
         onSearch={() => setPaletteOpen(true)} onExport={onExport} hasList={!!loadList} hasImcc={!!imccList}
       />
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         {modern && (
-          <GuidedSidebar open={sideOpen} setOpen={setSideOpen} pathname={pathname} inputBox={inputBox(true)} badges={badges} autoFeeders={autoFeeders} setAutoFeeders={setAutoFeeders} />
+          <GuidedSidebar open={isEditor ? editorNav : sideOpen} setOpen={isEditor ? setEditorNav : setSideOpen} pathname={pathname} inputBox={inputBox(true)} badges={badges} autoFeeders={autoFeeders} setAutoFeeders={setAutoFeeders} />
         )}
         {!modern && <nav
           aria-label="Main"
-          style={{ width: open ? 236 : 52, flexShrink: 0, borderRight: "1px solid #E4DCCB", background: "#FBF8F2", padding: 8, boxSizing: "border-box" }}
+          style={{ width: navOpen ? 236 : 52, flexShrink: 0, overflowY: isEditor ? "auto" : undefined, borderRight: "1px solid #E4DCCB", background: "#FBF8F2", padding: 8, boxSizing: "border-box" }}
         >
           <button
-            type="button" aria-label={open ? "Collapse sidebar" : "Expand sidebar"} aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
+            type="button" aria-label={navOpen ? "Collapse sidebar" : "Expand sidebar"} aria-expanded={navOpen}
+            onClick={() => setNavOpen(!navOpen)}
             style={{ ...tab(false, "#EDE6D8"), width: 36, justifyContent: "center", fontSize: 20, marginBottom: 6 }}
           >☰</button>
 
-          {inputBox(open)}
-          {open && <div style={heading}>General</div>}
-          <Link href="/" style={tab(pathname === "/", "#E6E1D6")} title="Home"><span aria-hidden>🏠</span>{open && <span>Home</span>}</Link>
+          {inputBox(navOpen)}
+          {navOpen && <div style={heading}>General</div>}
+          <Link href="/" style={tab(pathname === "/", "#E6E1D6")} title="Home"><span aria-hidden>🏠</span>{navOpen && <span>Home</span>}</Link>
 
-          {open && <div style={heading}>PMCC design</div>}
+          {navOpen && <div style={heading}>PMCC design</div>}
           {PMCC_TABS.map((i) => (
             <Link key={i.href} href={i.href} onClick={() => setPendingDownload("transformers")} style={tab(pathname === i.href, PMCC_ACTIVE, PMCC_BAR)} title={`${i.label}: click to open and download its Excel report`} aria-current={pathname === i.href ? "page" : undefined}>
-              <span aria-hidden>{i.icon}</span>{open && <span>{i.label}</span>}
+              <span aria-hidden>{i.icon}</span>{navOpen && <span>{i.label}</span>}
             </Link>
           ))}
           <button
             type="button" onClick={onMccClick} title={MCC_TIP} aria-label="MCC Load List / Breaker Selection"
             style={tab(pathname === "/mcc-load-list", PMCC_ACTIVE, PMCC_BAR)}
           >
-            <span aria-hidden>🗄️</span>{open && <span>MCC Load List / Breaker Selection</span>}
+            <span aria-hidden>🗄️</span>{navOpen && <span>MCC Load List / Breaker Selection</span>}
           </button>
           <Link href="/sld" style={tab(pathname === "/sld", PMCC_ACTIVE, PMCC_BAR)} title="Single-line diagram of each set of transformers (one set per page, PDF download)" aria-current={pathname === "/sld" ? "page" : undefined}>
-            <span aria-hidden>📐</span>{open && <span>SLD</span>}
+            <span aria-hidden>📐</span>{navOpen && <span>SLD</span>}
+          </Link>
+          <Link href="/editor" style={tab(pathname === "/editor", PMCC_ACTIVE, PMCC_BAR)} title="SLD editor: draw, connect and save your own single-line diagrams" aria-current={pathname === "/editor" ? "page" : undefined}>
+            <span aria-hidden>✏️</span>{navOpen && <span>SLD editor</span>}
           </Link>
           <Link href="/design-basis" style={tab(pathname === "/design-basis", PMCC_ACTIVE, PMCC_BAR)} title="Design basis: the central values of the 415 V design (voltage, efficiency, pf, multipliers, starting currents, thresholds, CT, incomer rule)" aria-current={pathname === "/design-basis" ? "page" : undefined}>
-            <span aria-hidden>⚙️</span>{open && <span>Design basis</span>}
+            <span aria-hidden>⚙️</span>{navOpen && <span>Design basis</span>}
           </Link>
           <Link href="/bom" onClick={() => setPendingDownload("bom")} style={tab(pathname === "/bom", PMCC_ACTIVE, PMCC_BAR)} title="BOM: click to open and download its Excel" aria-current={pathname === "/bom" ? "page" : undefined}>
-            <span aria-hidden>📋</span>{open && <span>BOM</span>}
+            <span aria-hidden>📋</span>{navOpen && <span>BOM</span>}
           </Link>
 
-          {open && <div style={heading}>IMCC design</div>}
+          {navOpen && <div style={heading}>IMCC design</div>}
           <Link href="/imcc" onClick={() => setPendingDownload("imcc")} style={tab(pathname === "/imcc", IMCC_ACTIVE, IMCC_BAR, IMCC_IDLE)} title="IMCC Design: click to open and download its Excel" aria-current={pathname === "/imcc" ? "page" : undefined}>
-            <span aria-hidden>🧩</span>{open && <span>IMCC Design</span>}
+            <span aria-hidden>🧩</span>{navOpen && <span>IMCC Design</span>}
           </Link>
           <button
             type="button" role="switch" aria-checked={autoFeeders} onClick={() => setAutoFeeders(!autoFeeders)}
@@ -386,29 +394,29 @@ export default function AppShell({ children }: { children: ReactNode }) {
             style={{ ...tab(false, IMCC_ACTIVE, IMCC_BAR, IMCC_IDLE), fontSize: 13, marginTop: 4 }}
           >
             <span className="blink" aria-hidden style={{ width: 14, height: 14, borderRadius: 7, flexShrink: 0, background: autoFeeders ? "#43a047" : "#e53935", boxShadow: `0 0 6px ${autoFeeders ? "#43a047" : "#e53935"}` }} />
-            {open && <span className="blink">Automatic PMCC feeders: <b>{autoFeeders ? "ON" : "OFF"}</b></span>}
+            {navOpen && <span className="blink">Automatic PMCC feeders: <b>{autoFeeders ? "ON" : "OFF"}</b></span>}
           </button>
 
-          {open && <div style={heading}>Input formats</div>}
-          <Link href="/format/pmcc" style={tab(pathname === "/format/pmcc", PMCC_ACTIVE, PMCC_BAR)} title="The PMCC load list format"><span aria-hidden>📄</span>{open && <span>PMCC input format</span>}</Link>
-          <Link href="/format/imcc" style={tab(pathname === "/format/imcc", IMCC_ACTIVE, IMCC_BAR, IMCC_IDLE)} title="The IMCC load list format"><span aria-hidden>📄</span>{open && <span>IMCC input format</span>}</Link>
+          {navOpen && <div style={heading}>Input formats</div>}
+          <Link href="/format/pmcc" style={tab(pathname === "/format/pmcc", PMCC_ACTIVE, PMCC_BAR)} title="The PMCC load list format"><span aria-hidden>📄</span>{navOpen && <span>PMCC input format</span>}</Link>
+          <Link href="/format/imcc" style={tab(pathname === "/format/imcc", IMCC_ACTIVE, IMCC_BAR, IMCC_IDLE)} title="The IMCC load list format"><span aria-hidden>📄</span>{navOpen && <span>IMCC input format</span>}</Link>
 
-          {open && <div style={heading}>Analysis</div>}
-          <Link href="/load-flow" style={tab(pathname === "/load-flow", "#E6E1D6")} title="Load flow"><span aria-hidden>⚡</span>{open && <span>Load flow</span>}</Link>
+          {navOpen && <div style={heading}>Analysis</div>}
+          <Link href="/load-flow" style={tab(pathname === "/load-flow", "#E6E1D6")} title="Load flow"><span aria-hidden>⚡</span>{navOpen && <span>Load flow</span>}</Link>
 
           <div aria-live="polite" style={{ fontSize: 13, padding: "6px 10px", overflowWrap: "anywhere" }}>
-            {status.kind === "busy" && (open ? "Generating workbook…" : "…")}
-            {status.kind === "done" && open && `✔ ${status.name} downloaded`}
-            {status.kind === "no-list" && open && "No load list yet: add one at the top of this sidebar."}
-            {status.kind === "error" && open && <span role="alert" style={{ color: "#b3261e" }}>Could not generate: {status.message}</span>}
+            {status.kind === "busy" && (navOpen ? "Generating workbook…" : "…")}
+            {status.kind === "done" && navOpen && `✔ ${status.name} downloaded`}
+            {status.kind === "no-list" && navOpen && "No load list yet: add one at the top of this sidebar."}
+            {status.kind === "error" && navOpen && <span role="alert" style={{ color: "#b3261e" }}>Could not generate: {status.message}</span>}
           </div>
         </nav>}
-        <div style={{ flex: 1, minWidth: 0, padding: "0.75rem 1rem", overflowX: modern ? "auto" : undefined }}>{/* a wide table scrolls here, not the whole page */}
+        {isEditor ? <div style={{ flex: 1, minWidth: 0, position: "relative" }}>{children}</div> : <div style={{ flex: 1, minWidth: 0, padding: "0.75rem 1rem", overflowX: modern ? "auto" : undefined }}>{/* a wide table scrolls here, not the whole page */}
           <div style={{ maxWidth: view === "b" && pathname === "/sld" ? "none" : 1100, margin: "0 auto" }}>
             {modern && <Crumb info={pageOf(pathname)} chips={crumbChips} />}
             {children}
           </div>
-        </div>
+        </div>}
       </div>
       </div>
       {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} onGo={goTo} onExport={onExport} hasList={!!loadList} hasImcc={!!imccList} />}
