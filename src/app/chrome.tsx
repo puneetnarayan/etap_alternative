@@ -8,7 +8,7 @@ export type ViewKey = "classic" | "a" | "b" | "c";
 export const VIEWS: { key: ViewKey; label: string; title: string }[] = [
   { key: "classic", label: "Classic", title: "The original layout" },
   { key: "a", label: "A · Guided", title: "Work-order sidebar with status badges, project bar, dashboard, one Export menu, search (Ctrl+K)" },
-  { key: "b", label: "B · Drawing workspace", title: "As A, with the icon sidebar and an SLD workspace: set list, zoom and pan, tabs, options panel" },
+  { key: "b", label: "B · Drawing workspace", title: "As A, with the sidebar hidden (point at ☰) and an SLD workspace: set list, zoom and pan, tabs, options panel" },
   { key: "c", label: "C · Tabbed pages", title: "As A, with tabs (Result / Settings, Drawings / BOQ matrix / Notes) on the long pages" },
 ];
 export const isViewKey = (v: unknown): v is ViewKey => v === "classic" || v === "a" || v === "b" || v === "c";
@@ -35,7 +35,7 @@ export const PAGES: PageInfo[] = [
   { href: "/design-basis", label: "Design basis", section: "Inputs", keywords: "settings assumptions voltage multiplier starting mpcb ct profinet incomer" },
   { href: "/transformers", label: "Transformer sizing", section: "Sizing", keywords: "kva sets incomer bus coupler loading" },
   { href: "/imcc", label: "IMCC design", section: "Sizing", keywords: "imcc incomer acb" },
-  { href: "/mcc-load-list", label: "MCC load list / breaker selection", section: "Selection", keywords: "mccb acb mpcb breaker" },
+  { href: "/mcc-load-list", label: "MCC / breakers", section: "Selection", keywords: "load list selection mccb acb mpcb breaker" },
   { href: "/sld", label: "Single-line diagram", section: "Outputs", keywords: "sld drawing ct relay boq matrix schedule svg png pdf" },
   { href: "/editor", label: "SLD editor", section: "Outputs", keywords: "draw edit symbols library busbar project connect 33 kv" },
   { href: "/bom", label: "BOM", section: "Outputs", keywords: "bill of materials class" },
@@ -47,32 +47,49 @@ export const pageOf = (path: string): PageInfo | undefined => PAGES.find((p) => 
 
 const pastel = { blue: "#DDEBFA", blueBorder: "#B9D2EE", green: "#D5EFDD", greenBorder: "#A9D6B8", sand: "#F3F3F1", line: "#E1E0D9" };
 
-/** Top bar: project chips, the view switch, search and the Export menu. */
+/** Top bar: ☰ for the sidebar, where you are, project chips, the view switch, search and the Export menu. */
 export function TopBar(p: {
   view: ViewKey; setView: (v: ViewKey) => void; pmcc?: string; imcc?: string;
   onSearch: () => void; onExport: (id: string) => void; hasList: boolean; hasImcc: boolean;
+  page?: PageInfo; chips: { text: string; tone: Badge["tone"] }[];
+  navShown: boolean; onPeek: () => void; onUnpin?: () => void;
 }) {
   const [menu, setMenu] = useState(false);
   const modern = p.view !== "classic";
-  const chip: CSSProperties = { borderRadius: 12, padding: "2px 10px", fontSize: 12, border: `1px solid ${pastel.blueBorder}`, background: "#EEF4FB", maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  const chip: CSSProperties = { borderRadius: 12, padding: "1px 8px", fontSize: 12, border: `1px solid ${pastel.blueBorder}`, background: "#EEF4FB", maxWidth: 150, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  // The bar stays in view and wraps on a narrow screen: its height (--top) places the sidebar and sizes the pages that fill the window.
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = bar.current; if (!el) return;
+    const o = new ResizeObserver(() => document.documentElement.style.setProperty("--top", `${el.offsetHeight}px`));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined); // the mouse only passing over ☰ does not open it
   return (
-    <header style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 12px", borderBottom: `1px solid ${pastel.line}`, background: "#fff", position: "relative", flexWrap: "wrap", rowGap: 4 }}>
-      <b style={{ fontSize: 15 }}>⚡ Open Power Design</b>
-      {modern && p.pmcc && <span style={chip} title={p.pmcc}>PMCC: {p.pmcc} ✓</span>}
-      {modern && p.imcc && <span style={{ ...chip, background: "#E3F4F1", borderColor: "#9FD3CA" }} title={p.imcc}>IMCC: {p.imcc} ✓</span>}
+    <header ref={bar} style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 10px", borderBottom: `1px solid ${pastel.line}`, background: "#fff", position: "sticky", top: 0, zIndex: 15, flexWrap: "wrap", rowGap: 3 }}>
+      <button
+        type="button" data-nav-button aria-label={p.onUnpin ? "Hide sidebar" : "Show sidebar"} aria-expanded={p.navShown} title={p.onUnpin ? "Unpin and hide the sidebar" : undefined}
+        onClick={p.onUnpin ?? p.onPeek} onDragEnter={p.onPeek}
+        onMouseEnter={() => { wait.current = setTimeout(p.onPeek, 120); }} onMouseLeave={() => clearTimeout(wait.current)} onMouseDown={() => clearTimeout(wait.current)}
+        style={{ width: 34, padding: 0, fontSize: 18, lineHeight: "24px" }}
+      >☰</button>
+      <b style={{ fontSize: 14 }}>⚡ Open Power Design</b>
+      {p.page && <Crumb info={p.page} chips={p.chips} />}
+      {modern && p.pmcc && <span style={chip} title={`PMCC load list: ${p.pmcc}`}>PMCC ✓</span>}
+      {modern && p.imcc && <span style={{ ...chip, background: "#E3F4F1", borderColor: "#9FD3CA" }} title={`IMCC load list: ${p.imcc}`}>IMCC ✓</span>}
       <span style={{ flex: 1 }} />
-      <span style={{ fontSize: 12, color: "#52514e" }}>View:</span>
       <span role="group" aria-label="Layout view" style={{ display: "inline-flex", gap: 4 }}>
         {VIEWS.map((v) => (
           <button
             key={v.key} type="button" title={v.title} aria-pressed={p.view === v.key} onClick={() => p.setView(v.key)}
-            style={{ padding: "3px 10px", borderRadius: 14, fontWeight: p.view === v.key ? 700 : 400, background: p.view === v.key ? "#B5EAD7" : "#F3F3F1", border: `1px solid ${p.view === v.key ? "#7fc9ac" : "#d6d5cd"}`, color: "#222" }}
+            style={{ padding: "1px 7px", borderRadius: 14, fontSize: 13, fontWeight: p.view === v.key ? 700 : 400, background: p.view === v.key ? "#B5EAD7" : "#F3F3F1", border: `1px solid ${p.view === v.key ? "#7fc9ac" : "#d6d5cd"}`, color: "#222" }}
           >{v.label}</button>
         ))}
       </span>
       {modern && (
         <>
-          <button type="button" onClick={p.onSearch} title="Search pages and downloads (Ctrl+K)" style={{ width: 140, textAlign: "left", background: pastel.sand, border: `1px solid ${pastel.line}`, color: "#898781" }}>🔍 Ctrl+K</button>
+          <button type="button" onClick={p.onSearch} title="Search pages and downloads (Ctrl+K)" style={{ width: 84, padding: "3px 6px", textAlign: "left", background: pastel.sand, border: `1px solid ${pastel.line}`, color: "#898781" }}>🔍 Ctrl+K</button>
           <button type="button" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu" style={{ background: pastel.green, borderColor: pastel.greenBorder, fontWeight: 600 }}>⬇ Export ▾</button>
           {menu && (
             <>
@@ -145,12 +162,39 @@ export function Palette({ onClose, onGo, onExport, hasList, hasImcc }: { onClose
 export interface Badge { text: string; tone: "ok" | "warn" | "mute" }
 const TONES = { ok: { background: "#D5EFDD", color: "#006300" }, warn: { background: "#FFF1C9", color: "#8a5a00" }, mute: { background: "#E8E7E2", color: "#666" } };
 
-/** Work-order sidebar (views A, B, C). B starts as an icon column; the ☰ button opens it. */
+/** The sidebar itself. Pinned: beside the page. Not pinned: over the page while the mouse (or the focus) is on ☰ or on it. It stays mounted when hidden, so that a file dialog opened from it still delivers its file. */
+export function SideNav({ pinned, peek, setPeek, canPin, setPinned, children }: { pinned: boolean; peek: boolean; setPeek: (on: boolean) => void; canPin: boolean; setPinned: (on: boolean) => void; children: ReactNode }) {
+  const nav = useRef<HTMLElement>(null);
+  const over = !pinned && peek;
+  useEffect(() => {
+    if (!over) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const inside = (e: Event) => { const x = e.target; return x instanceof Element && (!!nav.current?.contains(x) || !!x.closest("[data-nav-button]")); };
+    let was = !!document.querySelector("[data-nav-button]:hover, nav:hover"); // opened by keyboard, touch or a message: it waits until the mouse has been on it
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      if (inside(e)) { was = true; clearTimeout(t); t = undefined; } else if (was && !t) t = setTimeout(() => setPeek(false), 300);
+    };
+    const down = (e: Event) => { if (!inside(e)) setPeek(false); };
+    const key = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setPeek(false); };
+    document.addEventListener("pointermove", move); document.addEventListener("pointerdown", down); document.addEventListener("keydown", key);
+    return () => { clearTimeout(t); document.removeEventListener("pointermove", move); document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key); };
+  }, [over, setPeek]);
+  return (
+    <nav ref={nav} aria-label="Main" style={{ display: pinned || over ? "block" : "none", width: 236, flexShrink: 0, borderRight: `1px solid ${pastel.line}`, background: pastel.sand, padding: "4px 8px 8px", boxSizing: "border-box", overflowY: "auto", top: "var(--top, 34px)", height: "calc(100dvh - var(--top, 34px))",
+      ...(pinned ? { position: "sticky" } : { position: "fixed", left: 0, zIndex: 16, boxShadow: "4px 0 16px rgba(0,0,0,.2)" }) }}>
+      {canPin && <button type="button" aria-pressed={pinned} onClick={() => setPinned(!pinned)} title={pinned ? "Unpin: hide the sidebar; it pops up when you point at ☰" : "Pin: keep the sidebar beside the page"}
+        style={{ float: "right", fontSize: 12, padding: "1px 8px", background: pinned ? "#B5EAD7" : "#fff" }}>📌 {pinned ? "Pinned" : "Pin"}</button>}
+      {children}
+    </nav>
+  );
+}
+
+/** Work-order sidebar (views A, B, C). */
 export function GuidedSidebar(p: {
-  open: boolean; setOpen: (o: boolean) => void; pathname: string; inputBox: ReactNode;
+  pathname: string; inputBox: ReactNode;
   badges: Record<string, Badge | undefined>; autoFeeders: boolean; setAutoFeeders: (on: boolean) => void;
 }) {
-  const { open } = p;
   const item = (href: string, icon: string, label: string, extra?: { tint?: boolean; muted?: boolean }) => {
     const active = p.pathname === href;
     const b = p.badges[href];
@@ -159,29 +203,27 @@ export function GuidedSidebar(p: {
         style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", borderRadius: 8, textDecoration: "none", color: extra?.muted ? "#898781" : "#222", marginBottom: 1, boxSizing: "border-box",
           background: active ? (extra?.tint ? "#BFE6DF" : "#D6E6F7") : extra?.tint ? "#E3F4F1" : "transparent", borderLeft: `4px solid ${active ? (extra?.tint ? "#009688" : "#4A86C5") : "transparent"}`, fontWeight: active ? 600 : 400 }}>
         <span aria-hidden>{icon}</span>
-        {open && <span>{label}</span>}
-        {open && b && <span style={{ marginLeft: "auto", fontSize: 11, borderRadius: 9, padding: "1px 7px", ...TONES[b.tone] }}>{b.text}</span>}
+        <span>{label}</span>
+        {b && <span style={{ marginLeft: "auto", fontSize: 11, borderRadius: 9, padding: "1px 7px", ...TONES[b.tone] }}>{b.text}</span>}
       </Link>
     );
   };
-  const head = (t: string) => open && <div style={{ fontSize: 10.5, letterSpacing: 0.6, textTransform: "uppercase", color: "#898781", padding: "9px 6px 2px" }}>{t}</div>;
+  const head = (t: string) => <div style={{ fontSize: 10.5, letterSpacing: 0.6, textTransform: "uppercase", color: "#898781", padding: "7px 6px 1px" }}>{t}</div>;
   return (
-    <nav aria-label="Main" style={{ width: open ? 236 : 56, flexShrink: 0, borderRight: `1px solid ${pastel.line}`, background: pastel.sand, padding: 8, boxSizing: "border-box", overflowY: "auto" }}>
-      <button type="button" aria-label={open ? "Collapse sidebar" : "Expand sidebar"} aria-expanded={open} onClick={() => p.setOpen(!open)} style={{ width: 36, fontSize: 18, marginBottom: 4 }}>☰</button>
+    <>
+      <div style={{ clear: "right" }} />
       {item("/", "🏠", "Dashboard")}
       {head("1 · Inputs")}
-      {open ? <div style={{ marginBottom: 6 }}>{p.inputBox}</div> : <span title="Open the sidebar to add load lists" aria-hidden style={{ display: "block", padding: "6px 8px" }}>📂</span>}
+      <div style={{ marginBottom: 6 }}>{p.inputBox}</div>
       {item("/load-list", "🧾", "Load list")}
       {item("/design-basis", "⚙️", "Design basis")}
       {head("2 · Sizing")}
       {item("/transformers", "🔌", "Transformer sizing")}
       {item("/imcc", "🧩", "IMCC design", { tint: true })}
-      {open && (
         <button type="button" role="switch" aria-checked={p.autoFeeders} onClick={() => p.setAutoFeeders(!p.autoFeeders)} title={`Automatic PMCC feeders: ${p.autoFeeders ? "ON" : "OFF"}. ON: each IMCC incomer becomes an outgoing feeder of the PMCC load list.`}
           style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", fontSize: 12, background: "#E3F4F1", borderColor: "#9FD3CA", margin: "2px 0" }}>
           <span aria-hidden style={{ width: 10, height: 10, borderRadius: 5, background: p.autoFeeders ? "#43a047" : "#e53935" }} />Automatic PMCC feeders: <b>{p.autoFeeders ? "ON" : "OFF"}</b>
         </button>
-      )}
       {head("3 · Selection")}
       {item("/mcc-load-list", "🗄️", "MCC load list / breakers")}
       {head("4 · Outputs")}
@@ -189,12 +231,12 @@ export function GuidedSidebar(p: {
       {item("/editor", "✏️", "SLD editor")}
       {item("/bom", "📋", "BOM")}
       {head("Later")}
-      <div title="Cable schedule waits for your data (ampacity, derating, rules)" style={{ display: "flex", gap: 8, padding: "6px 8px", color: "#898781" }}><span aria-hidden>🔌</span>{open && <span>Cable schedule</span>}{open && <span style={{ marginLeft: "auto", fontSize: 11, borderRadius: 9, padding: "1px 7px", ...TONES.mute }}>no data</span>}</div>
+      <div title="Cable schedule waits for your data (ampacity, derating, rules)" style={{ display: "flex", gap: 8, padding: "6px 8px", color: "#898781" }}><span aria-hidden>🔌</span><span>Cable schedule</span><span style={{ marginLeft: "auto", fontSize: 11, borderRadius: 9, padding: "1px 7px", ...TONES.mute }}>no data</span></div>
       {item("/load-flow", "⚡", "Load flow", { muted: true })}
       {head("Help")}
       {item("/format/pmcc", "📄", "PMCC input format")}
       {item("/format/imcc", "📄", "IMCC input format", { tint: true })}
-    </nav>
+    </>
   );
 }
 
@@ -212,7 +254,7 @@ export function useTab<T extends string>(page: string, keys: readonly T[], initi
 }
 
 /** Tab bar (view C): active tab bold with a bottom accent; counts go in the label. Arrow keys, Home and End move between tabs. */
-export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key: T; label: string }[]; value: T; onChange: (k: T) => void }) {
+export function Tabs<T extends string>({ tabs, value, onChange, inline }: { tabs: { key: T; label: string; title?: string }[]; value: T; onChange: (k: T) => void; /** Sits in a toolbar. */ inline?: boolean }) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = tabs.findIndex((t) => t.key === value);
     const n = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
@@ -222,10 +264,10 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
     (e.currentTarget.children[n] as HTMLElement).focus();
   };
   return (
-    <div role="tablist" onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: 2, borderBottom: `1px solid ${pastel.line}`, margin: "6px 0 10px" }}>
+    <div role="tablist" onKeyDown={onKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: 2, ...(inline ? {} : { borderBottom: `1px solid ${pastel.line}`, margin: "2px 0 8px" }) }}>
       {tabs.map((t) => (
-        <button key={t.key} type="button" role="tab" aria-selected={value === t.key} tabIndex={value === t.key ? 0 : -1} onClick={() => onChange(t.key)}
-          style={{ background: "transparent", border: "none", borderBottom: `3px solid ${value === t.key ? "#2a78d6" : "transparent"}`, borderRadius: 0, padding: "6px 14px", fontWeight: value === t.key ? 700 : 400, color: value === t.key ? "#0b0b0b" : "#5f5d57" }}>
+        <button key={t.key} type="button" role="tab" title={t.title} aria-selected={value === t.key} tabIndex={value === t.key ? 0 : -1} onClick={() => onChange(t.key)}
+          style={{ background: "transparent", border: "none", borderBottom: `3px solid ${value === t.key ? "#2a78d6" : "transparent"}`, borderRadius: 0, padding: inline ? "2px 8px" : "4px 12px", fontWeight: value === t.key ? 700 : 400, color: value === t.key ? "#0b0b0b" : "#5f5d57" }}>
           {t.label}
         </button>
       ))}
@@ -233,12 +275,12 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { key:
   );
 }
 
-/** Breadcrumb and status chips above a page (views A, B, C). */
+/** Breadcrumb and status chips, in the top bar. */
 export function Crumb({ info, chips }: { info?: PageInfo; chips: { text: string; tone: Badge["tone"] }[] }) {
   if (!info) return null;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#898781", marginBottom: 2 }}>
-      <span>{info.section} › {info.label}</span>
+    <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#6b6a65" }}>
+      <span>{info.section} › <b style={{ color: "#222" }}>{info.label}</b></span>
       {chips.map((c) => <span key={c.text} style={{ fontSize: 11, borderRadius: 9, padding: "1px 8px", ...TONES[c.tone] }}>{c.text}</span>)}
     </div>
   );
