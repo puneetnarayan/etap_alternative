@@ -63,5 +63,5 @@ The SLD page has two drawing styles (buttons "Drawing style", kept in the browse
 
 - The LV side (sections, loads, breakers, CT ratios, relays, starters, standby check) comes from the same model as style 1. Style 1 is unchanged.
 - The HV side is **not project data**. Twelve boxes on the page (HV bus, breaker, CTs, cable, isolator, impedance, LV bus ratings) take free text, the same for every transformer; blank is drawn as "TBP" (to be provided). Nothing is calculated or checked from them, and the Excel files and BOQ do not include HV equipment.
-- The relay functions, the trips (86 trips the HV breaker only) and the delta / earthed-star connection are copied from the reference drawing: to be confirmed for the project.
+- The lockout relay 86 trips the HV breaker and the LV incomer ACB (user's decision; the reference drawing trips the HV breaker only). The relay functions and the delta / earthed-star connection are copied from the reference drawing: to be confirmed for the project.
 - A set is wide, so one transformer can be shown alone, and the PDF has one A3 sheet per set followed by one sheet per transformer. File names end with `_style2`.

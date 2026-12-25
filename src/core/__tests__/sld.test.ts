@@ -245,6 +245,8 @@ describe("SLD drawing, second style (HV side and relays)", () => {
     expect(count(svg, ">INCOMER ACB<")).toBe(3);
     expect(count(svg, ">3,200 A EDO<")).toBe(5); // 3 incomers, 2 couplers
     expect(count(svg, ">87<")).toBe(3);
+    expect(svg).toContain("trips the HV breaker and the LV incomer ACB");
+    expect(svg.match(/ 490 H\d+ V750 H/g)).toHaveLength(3); // 86 to the incomer ACB, per transformer
     expect(count(svg, ">MPR<")).toBe(4); // one relay per feeder
     expect(svg).toContain(">MCCB TM 3P<");
     expect(svg).toContain(">ACB LSIG 4P<");
