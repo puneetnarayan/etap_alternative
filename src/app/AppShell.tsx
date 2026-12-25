@@ -81,7 +81,7 @@ interface Shell {
   /** Reads everything saved in the browser again (used by the drawing tab when the other tab changed something). */
   reread: () => void;
   clearExport: () => void;
-  /** The SLD model of the current load list (views A, B, C; null in the classic view or without a list). */
+  /** The SLD model of the current load list (views A, B, C and the IMCC page; null elsewhere in the classic view or without a list). */
   sldModel: SldModel | null;
 }
 
@@ -213,7 +213,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   // The badges may follow a moment later: typing in the load list must not wait for them.
   const lateList = useDeferredValue(loadList);
-  const sld = useSldModel({ loadList: lateList, assumptions, basis, enabled: view !== "classic" && !viewer, refreshKey: pathname });
+  const sld = useSldModel({ loadList: lateList, assumptions, basis, enabled: (view !== "classic" || pathname === "/imcc") && !viewer, refreshKey: pathname });
 
   const generate = useCallback<Shell["generate"]>(async () => {
     const list = loadListRef.current ?? loadLoadList("pmcc");
