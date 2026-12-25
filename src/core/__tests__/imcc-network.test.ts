@@ -23,7 +23,8 @@ describe("CT, MPR and Ethernet switches of an IMCC", () => {
   it("on the drawing: one MPR per feeder, none at the incomers and the coupler", () => {
     const { svg } = renderImccSvg(one(5), { voltageV: 433 });
     expect(svg.match(/>MPR</g)).toHaveLength(5);
-    expect(svg.match(/>CT \d+\/1\/1</g)).toHaveLength(5);
+    expect(svg.match(/>CT \d+\/1\/1</g)).toHaveLength(2);
+    expect(svg.match(/>CT: TBD</g)).toHaveLength(3); // breakers below 100 A
     expect(svg).toContain("5 MPR + 1 spare ports = 1 switch of 24 ports");
   });
   it("in the Excel file", async () => {

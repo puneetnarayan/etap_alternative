@@ -133,9 +133,9 @@ function feeder(m: SldModel, f: SldFeeder, x: number, on: boolean): string {
   // The breaker type of the PMCC/IMCC block feeders is not defined in the app.
   if (review) g += text(x + 16, LV + 70, `${fmt(f.designA)} A req.`, { s: 10.5 });
   else g += text(x + 16, LV + 70, block ? TBP : `${f.protection.device.replace("EDO ", "")} ${f.protection.releaseCode} ${f.protection.poles}P`, { s: 10.5 });
-  if (!block) {
+  {
     g += line(x, 985, x + 32, 985, B, 1.3) + ct(x, 985) + text(x + 12, 971, f.protection.ctRatio ?? `CT ${TBP}`, { s: 10.5 }) + relay(x + 44, 992, "MPR", 14);
-    const label = f.type === "VFD" ? "VFD" : f.starter === "Star-delta" ? "Y-D" : f.starter === "Soft starter" ? "SS" : motor ? "DOL" : "";
+    const label = block ? "" : f.type === "VFD" ? "VFD" : f.starter === "Star-delta" ? "Y-D" : f.starter === "Soft starter" ? "SS" : motor ? "DOL" : "";
     if (label) g += `<rect x="${x - 17}" y="1024" width="34" height="24" fill="#ffffff" stroke="${M}" stroke-width="1.6"/>` + text(x, 1040, label, { a: "middle", s: 11, b: true });
   }
   let y: number;
@@ -144,7 +144,7 @@ function feeder(m: SldModel, f: SldFeeder, x: number, on: boolean): string {
   const put = (s: string, o: { b?: boolean; c?: string; s?: number } = {}) => { g += text(x, y, s, { a: "middle", s: 11, ...o }); y += 13; };
   if (f.tag) put(f.tag.length > 16 ? `${f.tag.slice(0, 15)}.` : f.tag, { b: true, c: M });
   for (const l of wrap(f.description)) put(l, { b: true, s: 11.5 });
-  if (block) { for (const l of (f.note ?? "").split(", ")) put(l); return g; }
+  if (block) { for (const l of (f.note ?? "").split(", ")) put(l); put(`${f.listed ?? 1} CT + MPR`); return g; }
   if (f.ratedKw) put(`${fmt(f.ratedKw)} kW`);
   put(`${fmt(f.currentA)} A`);
   put(`Cable ${TBP}`);
