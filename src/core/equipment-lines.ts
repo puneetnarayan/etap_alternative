@@ -73,11 +73,12 @@ export function equipmentLines(model: SldModel): EquipmentLine[] {
     const sw = profinetSwitches(relays, b);
     if (sw > 0) out.push({ set: set.index, section: "", tag: "", feeder: `PROFINET switches of set ${set.index}`, category: "PROFINET switch", spec: "PROFINET switch", rating: "", qty: sw, duty: "Common", note: `${b.profinetSwitch.ports} ports; ${relays} relays + ${profinetSparePorts(relays, b)} spare ports (${b.profinetSwitch.sparePct} %, rounded up), one port per relay` });
   }
-  // The incomer and bus coupler ACBs and the MFMs are on separate switches: (incomers + outgoings + spare) / ports, per set (user).
+  // The incomer and bus coupler ACBs and the MFMs are on separate switches: (MFMs + ACBs + spare) / ports, per set (user).
   for (const set of model.sets) {
     const mfms = out.filter((l) => l.set === set.index && l.category === "MFM").reduce((n, l) => n + l.qty, 0);
-    const n = acbMfmSwitches(mfms, b);
-    if (n.switches > 0) out.push({ set: set.index, section: "", tag: "", feeder: `ACB / MFM switches of set ${set.index}`, category: "ACB / MFM switch", spec: "Ethernet switch for ACBs and MFMs", rating: "", qty: n.switches, duty: "Common", note: `${b.acbMfmSwitch.ports} ports; ${set.sections.length} incomers + ${mfms - set.sections.length} outgoings + ${n.sparePorts} spare ports (${b.acbMfmSwitch.sparePct} %, rounded up)` });
+    const acbs = set.sections.length + set.couplers.length; // also when their rating is not known yet
+    const n = acbMfmSwitches(mfms + acbs, b);
+    if (n.switches > 0) out.push({ set: set.index, section: "", tag: "", feeder: `ACB / MFM switches of set ${set.index}`, category: "ACB / MFM switch", spec: "Ethernet switch for ACBs and MFMs", rating: "", qty: n.switches, duty: "Common", note: `${b.acbMfmSwitch.ports} ports; ${mfms} MFMs (${set.sections.length} incomers, ${mfms - set.sections.length} outgoings) + ${acbs} ACBs (incomers, bus couplers) + ${n.sparePorts} spare ports (${b.acbMfmSwitch.sparePct} %, rounded up)` });
   }
   return out;
 }

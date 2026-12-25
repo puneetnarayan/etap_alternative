@@ -59,7 +59,9 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
       // quantity = (items of the set + spare ports) / ports (Design assumptions B5:B8), rounded up; the range stops above the first switch line
       const lastBody = E0 + lines.findIndex((x) => x.category === "PROFINET switch" || x.category === "ACB / MFM switch") - 1;
       const rng = (col: string) => `$${col}$${E0}:$${col}$${lastBody}`;
-      const items = `SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"${sw.of}")`, das = "'Design assumptions'!";
+      const sum = (cat: string) => `SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"${cat}")`;
+      // ACBs of a set: one incomer per transformer and one bus coupler less than transformers
+      const items = sw.of === "MFM" ? `(${sum("MFM")}+2*${sum("Transformer")}-1)` : sum(sw.of), das = "'Design assumptions'!";
       const c = eq.getCell(r, 8);
       c.value = { formula: `IF(${das}${sw.ports}>0,ROUNDUP((${items}+ROUNDUP(${items}*${das}${sw.spare}/100,0))/${das}${sw.ports},0),0)`, result: l.qty };
       cell(c, CALC, true, "0");
@@ -218,7 +220,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     ["PROFINET switch: ports", bs.profinetSwitch.ports, "Switch size (user: 24 ports, filled fully; no uplink ports)"],
     ["PROFINET switch: spare ports (%)", bs.profinetSwitch.sparePct, "Spare ports = this share of the relays of the set, rounded up (user: 15 %)"],
     ["ACB / MFM switch: ports", bs.acbMfmSwitch.ports, "Separate Ethernet switches for the incomer and bus coupler ACBs and the MFMs (one MFM per incomer and per outgoing)"],
-    ["ACB / MFM switch: spare ports (%)", bs.acbMfmSwitch.sparePct, "Switches = (incomers + outgoings + this share) / ports, rounded up (user: 20 %)"],
+    ["ACB / MFM switch: spare ports (%)", bs.acbMfmSwitch.sparePct, "Switches = (MFMs + incomer and bus coupler ACBs + this share) / ports, rounded up (user: 20 %)"],
   ];
   sw.forEach(([k, v, n], i) => {
     const r = 5 + i;

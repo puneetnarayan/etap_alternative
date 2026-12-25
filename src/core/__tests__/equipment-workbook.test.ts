@@ -55,6 +55,10 @@ describe("panel schedule, equipment schedule and BOQ", () => {
       expect(l.filter((x) => x.set === s.index && x.category === "PROFINET switch").map((x) => x.qty)).toEqual([profinetSwitches(relays)]);
     }
     expect(qty(l, "MFM")).toBe(5 + fixed + m.transformers);
+    for (const s of m.sets) {
+      const mfms = l.filter((x) => x.set === s.index && x.category === "MFM").reduce((n, x) => n + x.qty, 0), acbs = 2 * s.sections.length - 1; // incomers + couplers
+      expect(l.find((x) => x.set === s.index && x.category === "ACB / MFM switch")!.qty).toBe(Math.ceil((mfms + acbs) * 1.2 / 24));
+    }
     const ct = boqMatrixTables(m, l)[1], open = ct.cols.findIndex((c) => c.header === "to be defined");
     expect(ct.rows.at(-1)!.cells[open]).toBe(fixed + 1); // and the small pump
     expect(ct.rows.at(-1)!.total).toBe(qty(l, "CT"));
