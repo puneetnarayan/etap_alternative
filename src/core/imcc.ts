@@ -180,6 +180,9 @@ export interface ImccDesign {
   loading?: number;
   /** The ACB maximum loading that applies (fraction). */
   loadingLimit: number;
+  /** Rating of its incomers and coupler (A), and the design current it takes at most: rating x maximum loading. */
+  acbA: number;
+  maxDesignA: number;
   issues: { severity: "error" | "warning"; message: string }[];
 }
 
@@ -187,7 +190,7 @@ export interface ImccDesignSet {
   imccs: ImccDesign[];
   /** Problems that belong to no single IMCC (missing status, a load larger than the limit ...). */
   issues: { severity: "error" | "warning"; message: string }[];
-  /** The selected incomer ACB size (A): 630, 800, 1000 or 1250. */
+  /** The default incomer ACB size (A): 630, 800, 1000 or 1250. An IMCC can have its own (`acbA`). */
   maxIncomerA: number;
   /** Maximum loading of an ACB (fraction), adjustable. */
   acbMaxLoading: number;
@@ -244,17 +247,19 @@ function busOf(loads: LoadResult[], a: MccAssumptions): BusResult {
 }
 
 /**
- * The design script. Working loads in list order fill an IMCC up to `maxIncomerA x acbMaxLoading` of design current;
+ * The design script. Working loads in list order fill an IMCC up to its ACB rating x `acbMaxLoading` of design current;
  * then the next IMCC starts. Returns as many IMCCs as the loads need (none when there is no working load).
  */
 export function designImccs(
   loads: readonly ImccLoad[],
   a: MccAssumptions = DEFAULT_MCC_ASSUMPTIONS,
-  opts: { maxIncomerA?: number; acbMaxLoading?: number; voltageV?: number } = {},
+  opts: { maxIncomerA?: number; /** Own rating of single IMCCs (A), by number: 1 = IMCC-01. */ ownIncomerA?: Readonly<Record<number, number>>; acbMaxLoading?: number; voltageV?: number } = {},
 ): ImccDesignSet {
   const maxA = opts.maxIncomerA ?? MAX_INCOMER_A;
   const acbMaxLoading = opts.acbMaxLoading ?? DEFAULT_ACB_MAX_LOADING;
   const maxDesignA = maxA * acbMaxLoading;
+  const acbOf = (i: number) => opts.ownIncomerA?.[i + 1] ?? maxA;
+  const limitOf = (i: number) => acbOf(i) * acbMaxLoading;
   const voltageV = opts.voltageV ?? 433;
   const issues: ImccDesignSet["issues"] = [];
   for (const l of loads) {
@@ -275,9 +280,9 @@ export function designImccs(
   let acc = 0;
   for (const r of results) {
     if (!r.working) continue;
-    if ((acc + r.workingA) * a.designMultiplier > maxDesignA + 1e-9 && acc > 0) { k++; acc = 0; }
-    if (r.workingA * a.designMultiplier > maxDesignA + 1e-9) {
-      issues.push({ severity: "error", message: `"${r.load.description}": design current ${(r.workingA * a.designMultiplier).toFixed(0)} A alone exceeds ${maxDesignA.toFixed(0)} A (${maxA} A ACB at ${(acbMaxLoading * 100).toFixed(0)} % maximum loading). It is placed alone in its own IMCC: engineering review required.` });
+    if ((acc + r.workingA) * a.designMultiplier > limitOf(k) + 1e-9 && acc > 0) { k++; acc = 0; }
+    if (r.workingA * a.designMultiplier > limitOf(k) + 1e-9) {
+      issues.push({ severity: "error", message: `"${r.load.description}": design current ${(r.workingA * a.designMultiplier).toFixed(0)} A alone exceeds ${limitOf(k).toFixed(0)} A (${acbOf(k)} A ACB at ${(acbMaxLoading * 100).toFixed(0)} % maximum loading). It is placed alone in its own IMCC: engineering review required.` });
     }
     acc += r.workingA;
     imccOf.set(r.load.id, k);
@@ -304,9 +309,9 @@ export function designImccs(
   const imccs: ImccDesign[] = byImcc.map((ls, i) => {
     const bus = busOf(ls, a);
     const tag = `IMCC-${String(i + 1).padStart(2, "0")}`;
-    const incomer1 = incomerAcb(maxA, bus.workingA > 0);
+    const incomer1 = incomerAcb(acbOf(i), bus.workingA > 0);
     const imccIssues: ImccDesign["issues"] = [];
-    if (bus.workingA > 0 && bus.designA > maxDesignA + 1e-9) imccIssues.push({ severity: "warning", message: `${tag}: design current ${bus.designA.toFixed(0)} A is above ${maxDesignA.toFixed(0)} A (${maxA} A ACB at ${(acbMaxLoading * 100).toFixed(0)} % maximum loading): engineering review required.` });
+    if (bus.workingA > 0 && bus.designA > limitOf(i) + 1e-9) imccIssues.push({ severity: "warning", message: `${tag}: design current ${bus.designA.toFixed(0)} A is above ${limitOf(i).toFixed(0)} A (${acbOf(i)} A ACB at ${(acbMaxLoading * 100).toFixed(0)} % maximum loading): engineering review required.` });
     const groups = new Map<string, { w: number; s: number }>();
     for (const x of bus.loads) {
       const g = x.load.group?.trim();
@@ -319,7 +324,7 @@ export function designImccs(
     return {
       tag, index: i + 1, bus, incomer1, incomer2: { ...incomer1 }, coupler: { ...incomer1 },
       loading: incomer1.ratingA ? bus.designA / incomer1.ratingA : undefined,
-      loadingLimit: acbMaxLoading,
+      loadingLimit: acbMaxLoading, acbA: acbOf(i), maxDesignA: limitOf(i),
       issues: imccIssues,
     };
   });

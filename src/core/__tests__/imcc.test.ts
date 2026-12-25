@@ -38,6 +38,26 @@ describe("80 % of the given ACB rating, unless changed: more load goes to anothe
   });
 });
 
+describe("an IMCC with its own incomer ACB rating", () => {
+  const run = (own: Record<number, number>) => designImccs(many(10, 100), DEFAULT_MCC_ASSUMPTIONS, { ownIncomerA: own }); // 125 A design each; default 1000 A takes 6
+  it("only that IMCC changes its rating; the loads are filled in again around it", () => {
+    expect(run({}).imccs.map((i) => [i.acbA, i.bus.working])).toEqual([[1000, 6], [1000, 4]]);
+    const small = run({ 1: 630 }); // 504 A: 4 loads
+    expect(small.imccs.map((i) => [i.acbA, i.bus.working])).toEqual([[630, 4], [1000, 6]]);
+    expect(small.imccs.map((i) => [i.incomer1.ratingA, i.incomer2.ratingA, i.coupler.ratingA])).toEqual([[630, 630, 630], [1000, 1000, 1000]]);
+    expect(small.imccs[0].loading).toBeCloseTo(500 / 630, 9);
+    expect(run({ 2: 630 }).imccs.map((i) => [i.acbA, i.bus.working])).toEqual([[1000, 6], [630, 4]]);
+  });
+  it("load above the limit of the smaller ACB goes on to a new IMCC; a rating without an IMCC changes nothing", () => {
+    expect(run({ 1: 630, 2: 630 }).imccs.map((i) => i.bus.working)).toEqual([4, 4, 2]);
+    expect(run({ 7: 630 }).imccs.map((i) => i.bus.working)).toEqual([6, 4]);
+  });
+  it("a load too large for it alone is flagged with that rating", () => {
+    const set = designImccs([L("Big", "W", "Feeder", { a: 500 })], DEFAULT_MCC_ASSUMPTIONS, { ownIncomerA: { 1: 630 } });
+    expect(set.issues.map((x) => x.message).join()).toMatch(/Big.*exceeds 504 A \(630 A ACB/);
+  });
+});
+
 describe("the design script: working loads fill an IMCC up to ACB size x maximum loading of design current", () => {
   it("1000 A ACB at 90 % = 900 A: 300 A feeders (design 375 A) go two per IMCC (750 A); 7 loads -> 4 IMCCs", () => {
     const set = at90(many(7));
@@ -335,7 +355,7 @@ describe("Excel output", () => {
       for (const linked of [true, false]) {
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(await imccWorkbookBuffer(set, DEFAULT_MCC_ASSUMPTIONS, { sourceName: "x.xlsx", linked }));
-        expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", ...set.imccs.map((i) => i.tag), "Notes"]);
+        expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", ...set.imccs.map((i) => i.tag), "CT, MPR and switches", "Notes"]);
         const ws = wb.getWorksheet("IMCC-01")!;
         const texts: string[] = [];
         ws.eachRow((r) => r.eachCell((c) => { if (typeof c.value === "string") texts.push(c.value); }));

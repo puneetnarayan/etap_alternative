@@ -1,7 +1,7 @@
 import type { DesignBasisSettings } from "./design-basis";
 import { breakerLabel } from "./mcc-breaker";
 import type { SldFeeder, SldModel, SldSet } from "./sld";
-import { circle, esc, fmt, line, rect, SLD_COLORS, switchSymbol, text, wrap } from "./svg-parts";
+import { circle, esc, fmt, line, rect, relaySymbol, SLD_COLORS, switchSymbol, text, wrap } from "./svg-parts";
 
 /**
  * Draws one set of an SLD model as a self-contained SVG string (literal colours and a standard font, so the same
@@ -15,10 +15,6 @@ export const SLD_COL = 96;
 const X0 = 270;
 const ROWH = 410;
 const MARGIN_TOP = 24;
-
-/** Relay: IEC rectangle with the measuring symbol I> (overcurrent) and the tag MPR. */
-const relaySymbol = (x: number, y: number, dash = "") =>
-  rect(x, y, 40, 14, "#FFFFFF", dash) + text(x + 9, y + 10.5, "I>", { size: 8.5, bold: true, fill: C.ink }) + text(x + 27, y + 10.5, "MPR", { size: 8.5, bold: true, fill: C.ink });
 
 function breakerTexts(f: SldFeeder): [string, string] {
   if (f.breaker.kind === "REVIEW") return ["REVIEW", `${fmt(f.designA)} A req.`];

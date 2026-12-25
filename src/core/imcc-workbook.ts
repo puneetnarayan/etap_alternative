@@ -6,6 +6,8 @@
  * Same look as the other workbooks of the application: Calibri 11, light-orange headers, blue input / green calculated.
  */
 import ExcelJS from "exceljs";
+import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "./design-basis";
+import { feederMetering, imccNetwork } from "./imcc-network";
 import { DEFAULT_MCC_ASSUMPTIONS, breakerLabel, type MccAssumptions } from "./mcc-breaker";
 import { stripAuthor } from "./mcc-workbook";
 import { FAILOVER_STATE, LCE_FACTOR, NORMAL_STATE, imccFeederRows, loadTypeOf, type ImccDesign, type ImccDesignSet, type LoadResult } from "./imcc";
@@ -33,6 +35,8 @@ export interface ImccWorkbookOptions {
   sourceName?: string;
   /** "Automatic PMCC feeders" switch state: names the PMCC outgoing feeder of each incomer, or says it is not linked. */
   linked: boolean;
+  /** Switch size, spare ports and CT secondaries. */
+  basis?: DesignBasisSettings;
 }
 
 export function buildImccWorkbook(set: ImccDesignSet, a: MccAssumptions = DEFAULT_MCC_ASSUMPTIONS, o: ImccWorkbookOptions = { linked: false }): ExcelJS.Workbook {
@@ -41,12 +45,44 @@ export function buildImccWorkbook(set: ImccDesignSet, a: MccAssumptions = DEFAUL
   wb.calcProperties.fullCalcOnLoad = true;
   buildSummary(wb.addWorksheet("Summary", { views: [{ showGridLines: false }] }), set, o);
   for (const i of set.imccs) buildImccSheet(wb.addWorksheet(i.tag, { views: [{ showGridLines: false }] }), i, set, o);
+  buildNetwork(wb.addWorksheet("CT, MPR and switches", { views: [{ showGridLines: false }] }), set, o.basis ?? DEFAULT_DESIGN_BASIS);
   buildNotes(wb.addWorksheet("Notes", { views: [{ showGridLines: false }] }), set, a);
   return wb;
 }
 
+/** Ethernet switches per IMCC, and the CT and MPR of every feeder. */
+function buildNetwork(ws: ExcelJS.Worksheet, set: ImccDesignSet, b: DesignBasisSettings) {
+  [12, 14, 46, 14, 16, 18, 34, 38].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  const put = (r: number, vals: unknown[], head = false) => vals.forEach((v, i) => {
+    const c = ws.getCell(r, i + 1); c.value = v as ExcelJS.CellValue; c.font = F({ bold: head }); c.border = BORDER;
+    c.alignment = { vertical: "middle", wrapText: true, horizontal: i === 2 && !head ? "left" : "center" }; if (head) c.fill = fill(HEADER);
+  });
+  ws.getCell("A1").value = "IMCC – CTs, motor protection relays (MPR) and Ethernet switches"; ws.getCell("A1").font = F({ bold: true, size: 16 });
+  ws.getCell("A2").value = "Every motor feeder and every other feeder has a CT and an MPR, standby and spare ones too. The incomers and the bus coupler are not on the relay switches: their ACBs and the MFMs have a separate switch."; ws.getCell("A2").font = F({ italic: true });
+  ws.getCell("A4").value = "Ports per switch"; ws.getCell("D4").value = b.profinetSwitch.ports;
+  ws.getCell("A5").value = "Spare ports (part of the MPRs)"; ws.getCell("D5").value = b.profinetSwitch.sparePct / 100; ws.getCell("D5").numFmt = "0%";
+  for (const a of ["A4", "A5"]) ws.getCell(a).font = F({ bold: true });
+  for (const a of ["D4", "D5"]) { ws.getCell(a).fill = fill("FFFFF2CC"); ws.getCell(a).border = BORDER; ws.getCell(a).font = F(); }
+  let r = 7;
+  put(r++, ["IMCC", "MPRs", "Spare ports", "Ports needed", "Relay switches", "ACBs (separate)", "Separate switch for ACBs and MFMs", "Note"], true);
+  const s1 = r;
+  for (const m of set.imccs) {
+    const n = imccNetwork(m, b);
+    put(r, [m.tag, n.relays, { formula: `ROUNDUP(ROUND(B${r}*$D$5,6),0)`, result: n.sparePorts }, { formula: `B${r}+C${r}`, result: n.relays + n.sparePorts }, { formula: `ROUNDUP(D${r}/$D$4,0)`, result: n.relaySwitches }, n.acbs, n.acbMfmSwitches, "Number of MFMs and size of the separate switch: to be confirmed"]);
+    r++;
+  }
+  if (set.imccs.length) { put(r, ["Total", ...["B", "C", "D", "E", "F", "G"].map((c) => ({ formula: `SUM(${c}${s1}:${c}${r - 1})` })), ""]); for (let i = 1; i <= 8; i++) ws.getCell(r, i).font = F({ bold: true }); r++; }
+  r++;
+  put(r++, ["IMCC", "Feeder", "Description", "Status", "Breaker", `CT ratio (A)`, "Relay", "Use of the relay"], true);
+  for (const m of set.imccs) m.bus.loads.forEach((x, i) => {
+    const f = feederMetering(x, b);
+    put(r++, [m.tag, `F${String(i + 1).padStart(2, "0")}`, x.load.description, x.load.status ?? "", x.breaker ? breakerLabel(x.breaker) : "", f.ctPrimaryA ? f.ctText.slice(3) : "to be provided", "MPR (Ethernet / PROFINET)", f.relayUse]);
+  });
+}
+
 /** ON = light green, OFF = light red. */
 const stateFill = (v: string) => fill(v === "ON" ? WITHIN : OVER);
+const ownText = (set: ImccDesignSet) => { const l = set.imccs.filter((m) => m.acbA !== set.maxIncomerA); return l.length ? `; own rating: ${l.map((m) => `${m.tag} ${m.acbA} A (${m.maxDesignA.toFixed(0)} A)`).join(", ")}` : ""; };
 const pctText = (v: number | undefined) => (v === undefined ? "" : v);
 
 function buildSummary(ws: ExcelJS.Worksheet, set: ImccDesignSet, o: ImccWorkbookOptions) {
@@ -55,7 +91,7 @@ function buildSummary(ws: ExcelJS.Worksheet, set: ImccDesignSet, o: ImccWorkbook
   ws.getCell("A2").value = "Preliminary engineering aid, not a substitute for approved design. Only working (W / w) loads are used; the number of IMCCs follows from the loads."; ws.getCell("A2").font = F({ italic: true });
   const info: [string, string][] = [
     ["Source", o.sourceName ?? "IMCC load list"],
-    ["Limit per IMCC", `${set.maxDesignA.toFixed(0)} A design current (working current x design multiplier): ${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading`],
+    ["Limit per IMCC", `${set.maxDesignA.toFixed(0)} A design current (working current x design multiplier): ${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading${ownText(set)}`],
     ["IMCCs", String(set.imccs.length)],
     ["Automatic PMCC feeders", o.linked ? "ON: each incomer is an outgoing feeder of the PMCC list (see below)" : "OFF: the IMCC design is independent; nothing is added to the PMCC"],
     ["Operating philosophy", "Normal: Incomer 1 ON, Incomer 2 ON without load up to the open bus coupler, bus coupler OFF. Incomer 1 unhealthy: the bus coupler is switched ON, with an interlock that switches Incomer 1 OFF first."],
@@ -109,7 +145,7 @@ function buildImccSheet(ws: ExcelJS.Worksheet, imcc: ImccDesign, set: ImccDesign
   const feeder = (n: 1 | 2) => (o.linked ? (imcc.bus.workingA > 0 ? `PMCC outgoing feeder "${imcc.tag} Incomer ${n}"` : "no PMCC feeder (no working load)") : "PMCC feeder not generated (Automatic PMCC feeders switch OFF)");
   const info: [string, string][] = [
     ["IMCC tag", imcc.tag],
-    ["Design basis", `Working (W / w) loads only. Limit ${set.maxDesignA.toFixed(0)} A design current: ${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading. Voltage ${set.voltageV} V.`],
+    ["Design basis", `Working (W / w) loads only. Limit ${imcc.maxDesignA.toFixed(0)} A design current: ${imcc.acbA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading. Voltage ${set.voltageV} V.`],
     ["Incomer 1 supplied from", feeder(1)],
     ["Incomer 2 supplied from", feeder(2)],
     ["Panel order", "Incomer 1 at the beginning; at the other end the bus coupler, with Incomer 2 below it."],
@@ -261,7 +297,7 @@ function buildNotes(ws: ExcelJS.Worksheet, set: ImccDesignSet, a: MccAssumptions
     for (let c = 1; c <= 3; c++) { ws.getCell(r, c).border = BORDER; ws.getCell(r, c).font = F(); }
   });
   const text: [string, string][] = [
-    ["Design script", `Working loads in list order fill an IMCC until its design current would exceed ${set.maxDesignA.toFixed(0)} A (${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading, adjustable in the application); the next load starts a new IMCC, so the number of IMCCs follows from the loads.`],
+    ["Design script", `Working loads in list order fill an IMCC until its design current would exceed ${set.maxDesignA.toFixed(0)} A (${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading, adjustable in the application${ownText(set)}); the next load starts a new IMCC, so the number of IMCCs follows from the loads.`],
     ["Status", "W and w = working (counted, used for the design). S = standby and Spare (SP) are kept with their group's section but not counted."],
     ["Operating philosophy", "Panel: Incomer 1 at the beginning; Incomer 2 and the bus coupler side by side at the other end. Normal: Incomer 1 ON, Incomer 2 ON without load up to the open bus coupler, bus coupler OFF. Incomer 1 unhealthy: the bus coupler is switched ON, with an interlock that switches Incomer 1 OFF first. ON is shown light green, OFF light red."],
     ["Incomer ratings", "Incomer 1, Incomer 2 and the bus coupler each carry the whole IMCC, so they have the same calculated design rating (calculated, not nameplate or installed-device ratings). An ACB is loaded at most to the maximum loading above."],

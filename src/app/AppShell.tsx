@@ -51,7 +51,11 @@ interface Shell {
   setAcbMaxLoading: (v: number) => void;
   /** The incomer ACB size chosen in the IMCC GUI (A): 630, 800, 1000 (default) or 1250. */
   incomerAcbA: number;
-  setIncomerAcbA: (v: number) => void;
+  /** `all` also removes the ratings of single IMCCs. */
+  setIncomerAcbA: (v: number, all?: boolean) => void;
+  /** IMCCs with their own incomer ACB size (A), by number: 1 = IMCC-01. Undefined = back to the default. */
+  ownAcbA: Readonly<Record<number, number>>;
+  setOwnAcbA: (imcc: number, v: number | undefined) => void;
   /**
    * A click on a sidebar tab asks the page of that tab to download its Excel (the data is already calculated when the
    * file is added). The page runs it once and clears the request.
@@ -127,16 +131,17 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const listEdit = useListEdit("pmcc", () => setStatus({ kind: "idle" }));
   const imccEdit = useListEdit("imcc", () => {});
   const rawList = listEdit.raw, imccList = imccEdit.raw;
-  const startList = (kind: ListKind) => { const l = { fileName: `${kind.toUpperCase()}_load_list.xlsx`, sheet: newLoadSheet(kind) }; (kind === "pmcc" ? listEdit : imccEdit).set(l); saveLoadList(kind, l); };
+  const startList = (kind: ListKind) => { const l = { fileName: `${kind.toUpperCase()}_load_list.xlsx`, sheet: newLoadSheet(kind) }; (kind === "pmcc" ? listEdit : imccEdit).set(l); saveLoadList(kind, l); if (kind === "imcc") forgetOwnAcb(); };
   const clearLists = () => {
     if (!window.confirm("Remove the PMCC and IMCC load lists from this browser?" + (rawList?.edited || imccList?.edited ? "\n\nA list was changed here. Download it first (Load list page) if you need it." : ""))) return;
-    listEdit.set(null); imccEdit.set(null); setIntakeNotice(""); setLoadError(""); forgetLoadList("pmcc"); forgetLoadList("imcc");
+    listEdit.set(null); imccEdit.set(null); forgetOwnAcb(); setIntakeNotice(""); setLoadError(""); forgetLoadList("pmcc"); forgetLoadList("imcc");
   };
   const [imccError, setImccError] = useState("");
   const [intakeNotice, setIntakeNotice] = useState("");
   const [pendingDownload, setPendingDownload] = useState<TabKey | null>(null);
   const [autoFeeders, setAutoFeedersState] = useState(true); // ON by default
   const [acbMaxLoading, setAcbMaxLoadingState] = useState(DEFAULT_ACB_MAX_LOADING);
+  const [ownAcbA, setOwnState] = useState<Record<number, number>>({});
   const [incomerAcbA, setIncomerAcbState] = useState<number>(DEFAULT_INCOMER_ACB_A);
   const [loadError, setLoadError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -171,7 +176,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     imccEdit.set(loadLoadList("imcc"));
     try {
       const t = localStorage.getItem(IMCC_KEY);
-      if (t) { const v = JSON.parse(t) as { auto?: boolean; acb?: number; inc?: number; v?: number }; setAutoFeedersState(v.auto !== false); if (typeof v.acb === "number" && v.acb > 0 && v.acb <= 1 && !(v.v === undefined && v.acb === 0.9)) /* 0.9 was the old default, not a choice */ setAcbMaxLoadingState(v.acb); if ((INCOMER_ACB_OPTIONS as readonly number[]).includes(v.inc as number)) setIncomerAcbState(v.inc as number); }
+      if (t) { const v = JSON.parse(t) as { auto?: boolean; acb?: number; inc?: number; own?: Record<string, unknown>; v?: number }; setOwnState(Object.fromEntries(Object.entries(v.own ?? {}).filter(([k, r]) => Number(k) >= 1 && (INCOMER_ACB_OPTIONS as readonly unknown[]).includes(r))) as Record<number, number>); setAutoFeedersState(v.auto !== false); if (typeof v.acb === "number" && v.acb > 0 && v.acb <= 1 && !(v.v === undefined && v.acb === 0.9)) /* 0.9 was the old default, not a choice */ setAcbMaxLoadingState(v.acb); if ((INCOMER_ACB_OPTIONS as readonly number[]).includes(v.inc as number)) setIncomerAcbState(v.inc as number); }
     } catch { /* defaults */ }
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -182,13 +187,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener("dragover", f); window.addEventListener("drop", f);
     return () => { window.removeEventListener("dragover", f); window.removeEventListener("drop", f); };
   }, []);
-  const persistImcc = (auto: boolean, acb: number, inc: number) => { try { localStorage.setItem(IMCC_KEY, JSON.stringify({ auto, acb, inc, v: 2 })); } catch { /* ignore */ } };
-  const setAutoFeeders = (on: boolean) => { setAutoFeedersState(on); persistImcc(on, acbMaxLoading, incomerAcbA); };
-  const setAcbMaxLoading = (v: number) => { setAcbMaxLoadingState(v); persistImcc(autoFeeders, v, incomerAcbA); };
-  const setIncomerAcbA = (v: number) => { setIncomerAcbState(v); persistImcc(autoFeeders, acbMaxLoading, v); };
+  const persistImcc = (o: { auto?: boolean; acb?: number; inc?: number; own?: Record<number, number> }) => {
+    try { localStorage.setItem(IMCC_KEY, JSON.stringify({ auto: autoFeeders, acb: acbMaxLoading, inc: incomerAcbA, own: ownAcbA, ...o, v: 2 })); } catch { /* ignore */ }
+  };
+  const setAutoFeeders = (on: boolean) => { setAutoFeedersState(on); persistImcc({ auto: on }); };
+  const setAcbMaxLoading = (v: number) => { setAcbMaxLoadingState(v); persistImcc({ acb: v }); };
+  const setIncomerAcbA = (v: number, all = false) => { setIncomerAcbState(v); if (all) setOwnState({}); persistImcc({ inc: v, ...(all ? { own: {} } : {}) }); };
+  const setOwnAcbA = (imcc: number, v: number | undefined) => { const own = { ...ownAcbA }; if (v === undefined) delete own[imcc]; else own[imcc] = v; setOwnState(own); persistImcc({ own }); };
+  /** Another IMCC list: the ratings of single IMCCs belonged to the old one. */
+  const forgetOwnAcb = () => { setOwnState({}); persistImcc({ own: {} }); };
   // The IMCC design is computed here so that a list added anywhere (sidebar or IMCC tab) is designed and linked at once.
   const imccLoads = useMemo(() => (imccList ? parseImccLoadList(imccList.sheet) : null), [imccList]);
-  const imccDesign = useMemo<ImccDesignSet | null>(() => (imccLoads && imccLoads.errors.length === 0 ? designImccs(imccLoads.loads, assumptions, { acbMaxLoading, maxIncomerA: incomerAcbA }) : null), [imccLoads, assumptions, acbMaxLoading, incomerAcbA]);
+  const imccDesign = useMemo<ImccDesignSet | null>(() => (imccLoads && imccLoads.errors.length === 0 ? designImccs(imccLoads.loads, assumptions, { acbMaxLoading, maxIncomerA: incomerAcbA, ownIncomerA: ownAcbA }) : null), [imccLoads, assumptions, acbMaxLoading, incomerAcbA, ownAcbA]);
   const imccFeeders = useMemo<readonly ImccFeederRow[]>(() => (imccDesign ? imccFeederRows(imccDesign) : []), [imccDesign]);
   useEffect(() => { setImccError(imccLoads?.errors.join(" ") ?? ""); }, [imccLoads]);
   // Switch ON: the IMCC incomer feeders are rows of the load list (transformer sizing, MCC and BOM see them). OFF: nothing changes.
@@ -252,6 +262,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         if (parsed.errors.length) throw new Error(`IMCC file "${f.name}": ${parsed.errors.join(" ")}`);
         saveLoadList("imcc", { fileName: f.name, sheet });
         imccEdit.set({ fileName: f.name, sheet });
+        forgetOwnAcb();
         lines.push(`IMCC: ${f.name}`);
       }
       setIntakeNotice(lines.join(" · "));
@@ -292,7 +303,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   };
   const goTo = (href: string) => router.push(href);
 
-  const ctx = useMemo(() => ({ reread, status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model, listEdit, imccEdit, startList }), [rawList, imccList, listEdit.canUndo, listEdit.canRedo, imccEdit.canUndo, imccEdit.canRedo, view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo(() => ({ reread, status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, ownAcbA, setOwnAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model, listEdit, imccEdit, startList }), [rawList, imccList, listEdit.canUndo, listEdit.canRedo, imccEdit.canUndo, imccEdit.canRedo, view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, ownAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sidebar tabs: pastel, with a coloured bar on the active one.
   const tab = (active: boolean, activeBg: string, bar = "#B8AE96", idleBg = "transparent") => ({
     display: "flex", alignItems: "center", gap: 10, padding: "6px 8px", borderRadius: 8, textDecoration: "none", color: "#222",

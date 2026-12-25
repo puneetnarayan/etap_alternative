@@ -10,7 +10,7 @@ import { useShell } from "../AppShell";
 import { Tabs, useTab } from "../chrome";
 import { downloadList } from "../downloadList";
 import SheetGrid, { type GridColumn, type GridEdit, type GridLine } from "../grid/SheetGrid";
-import AcbRule from "../imcc/AcbRule";
+import { MaxLoading, OwnAcb } from "../imcc/AcbRule";
 import { publishTab } from "../keep";
 import DrawingBox, { ZoomButtons, type Zoom } from "../sld/DrawingBox";
 import { imccDrawings, pmccDrawings, type Drawing } from "../sld/drawings";
@@ -128,7 +128,7 @@ function ListSheet({ kind, list: edit, tabs, marks, setMarks }: { kind: ListKind
   };
 
   const { style, hv } = useSldStyle();
-  const drawings = useMemo(() => (pmcc ? pmccDrawings(model, { style, hv }) : imccDrawings(imccDesign)), [pmcc, model, style, hv, imccDesign]);
+  const drawings = useMemo(() => (pmcc ? pmccDrawings(model, { style, hv }) : imccDrawings(imccDesign, basis)), [pmcc, model, style, hv, imccDesign, basis]);
   const missing = pmcc ? 0 : rows.filter((r) => Object.values(r.cells).some(Boolean) && !drawings.some((d) => d.rows.has(r.row))).length;
 
   const [quick, setQuick] = useState("");
@@ -178,9 +178,11 @@ function ListSheet({ kind, list: edit, tabs, marks, setMarks }: { kind: ListKind
       />
       {split && (
         <SldBelow kind={kind} drawings={drawings} missing={missing} picked={picked} onPick={(row) => setGoTo({ row })} title={pmcc && model ? `Transformers: ${model.transformers} x ${fmtInt(model.ratingKva)} kVA. This set: ` : ""}>
-          {!pmcc && <AcbRule />}
+          {(n) => <>
+          {!pmcc && <><OwnAcb imcc={n} /><MaxLoading /></>}
           {pmcc && model && !model.fits && <b style={{ color: BAD }}>Does not fit within the limits</b>}
           {pmcc && levels.length > 1 && levels.map((v) => <label key={v}><input type="radio" name="list-voltage" checked={v === V} onChange={() => setVoltage(v)} /> {v} V</label>)}
+          </>}
         </SldBelow>
       )}
       <details style={{ fontSize: 12.5, color: "#555", margin: "5px 0" }}><summary>Keys and tips</summary>
@@ -205,21 +207,24 @@ function summary(m: Marks): string {
 }
 
 /** The drawing that holds the selected row, fitted to the space under the sheet. It opens large in its own browser tab. */
-function SldBelow({ kind, drawings, title, missing, picked, onPick, children }: { kind: ListKind; drawings: Drawing[]; title: ReactNode; missing: number; picked: number[]; onPick: (row: number) => void; children?: ReactNode }) {
+function SldBelow({ kind, drawings, title, missing, picked, onPick, children }: { kind: ListKind; drawings: Drawing[]; title: ReactNode; missing: number; picked: number[]; onPick: (row: number) => void; children: (n: number) => ReactNode }) {
   const [index, setIndex] = useState(1);
   const [zoom, setZoom] = useState<Zoom>("fit");
   const row = picked[0];
   const home = drawings.find((d) => d.rows.has(row))?.key;
-  useEffect(() => { if (home) setIndex(home); }, [home, row]);
+  // An IMCC in view stays there when its ACB is changed, also if the selected load moves to another one.
+  const follow = kind === "pmcc" ? home : drawings.length > 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (home) setIndex(home); }, [follow, row]);
   const now = drawings.find((d) => d.key === index) ?? drawings[0];
   const drawing = useMemo(() => now?.draw(), [now]);
-  if (!drawing) return <p style={{ fontSize: 13 }}>{children} No complete working loads yet, so there is no SLD to draw.</p>;
+  if (!drawing) return <p style={{ fontSize: 13 }}>{children(1)} No complete working loads yet, so there is no SLD to draw.</p>;
   return (
     <section aria-label="SLD" style={{ border: "1px solid #CFE0F3", borderRadius: 8, overflow: "hidden", marginTop: 4 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", background: "#F3F8FE", borderBottom: "1px solid #CFE0F3", padding: "1px 8px", fontSize: 13 }}>
         <b>{kind === "pmcc" ? "SLD" : "IMCC SLD"}</b>
         {drawings.length > 1 && <span role="group" aria-label={kind === "pmcc" ? "Set" : "IMCC"} style={{ display: "inline-flex", gap: 4 }}>{drawings.map((d) => <button key={d.key} type="button" aria-pressed={d === now} onClick={() => setIndex(d.key)} style={{ background: d === now ? "#B5EAD7" : "#fff" }}>{d.label}</button>)}</span>}
-        <span>{title}{now.note}</span>{children}
+        <span>{title}{now.note}</span>{children(now.key)}
         {missing > 0 && <span style={{ color: BAD }}>{count(missing, "row")} not drawn: check the duty and voltage</span>}
         <span style={{ flex: 1 }} /><ZoomButtons zoom={zoom} setZoom={setZoom} />
         {kind === "pmcc" && <Link href="/sld">SLD page</Link>}

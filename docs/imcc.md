@@ -44,7 +44,7 @@ So Incomer 1, Incomer 2 and the bus coupler each carry the **whole IMCC** and ha
 
 1. Only **working (W / w)** loads are used for the design. `S` (standby) and `Spare` (shown as `SP`) are never counted. Any other status is flagged and the row is not counted or placed.
 2. Current per load: the application's `currentFor` (pf DOL 0.85, VFD 0.9, feeder 0.7; DOL efficiency 0.94; 433 V loads at 415 V, from the shared design basis); entered amps beat kW. kVA = √3 x V x I / 1000. **SS = soft starter** (calculated like DOL, confirmed). The type **Feeder** replaces the old "PWR FDR" (an old "PWR FDR" is read as Feeder).
-3. **The incomer ACB is chosen on the page by radio buttons: 630, 800, 1000 (default) or 1250 A.** All three devices (Incomer 1, Incomer 2, bus coupler) are this ACB.
+3. **The incomer ACB is chosen on the page: 630, 800, 1000 (default) or 1250 A, for all IMCCs, and separately for a single IMCC where needed** (`ownIncomerA`, by IMCC number; forgotten when another IMCC list is loaded). An IMCC is filled up to the limit of its own ACB; the loads after it move accordingly. All three devices (Incomer 1, Incomer 2, bus coupler) are this ACB.
 4. **ACB maximum loading: 80 % by default, adjustable in a field (50 to 100 %).** One IMCC takes at most ACB size x maximum loading of design current (design = working current x 1.25), e.g. 1000 A x 80 % = 800 A.
 5. Working loads are taken **in list order** and fill an IMCC; when the next load would exceed the limit, the next IMCC starts. The number of IMCCs follows from the loads. A single load above the limit is flagged and placed alone.
 6. S and SP rows are placed with their group's IMCC, else with the preceding working load; they carry no working load.
@@ -72,4 +72,10 @@ Both show each IMCC in **panel order**: Incomer 1 (cyan) | the loads | Bus coupl
 
 `renderImccSvg` (`src/core/imcc-sld-svg.ts`) draws one IMCC: Incomer 1 | the feeders in list order (F01, F02 ...) | bus coupler | Incomer 2. Working, standby and
 spare feeders are drawn; rows without a valid status or at another voltage belong to no IMCC and are not. It is shown below the IMCC load list and in its own
-browser tab (`/sld-view?list=imcc&n=1`). Only design results are shown: there are no IMCC rules for CTs, relays and cables yet.
+browser tab (`/sld-view?list=imcc&n=1`). There is no IMCC rule for cables yet.
+
+## CTs, MPRs and Ethernet switches (`src/core/imcc-network.ts`)
+
+Every motor feeder and every other feeder has a CT and an MPR, standby and spare ones too. Each MPR takes one port: relay switches per IMCC = (MPRs + spare ports) /
+ports, rounded up, with the switch rule of the design basis (24 ports, 15 % spare; the same as for the PMCC). Incomers and bus coupler are not counted there: their
+three ACBs and the multifunction meters (MFM) have a separate switch, one per IMCC. Shown on the SLD, the IMCC page and the Excel sheet "CT, MPR and switches".
