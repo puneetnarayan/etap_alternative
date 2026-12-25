@@ -879,3 +879,19 @@ describe("2-transformer sets only (pairsOnly): bus coupler, the other transforme
     expect(w.checks.join(" ")).not.toMatch(/Numbers that add no capacity/);
   });
 });
+
+describe("long load lists", () => {
+  it("sizes 1,000 loads quickly and places every load exactly once", () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({
+      rowNumber: i + 2, description: `Load ${i + 1}`, type: "DOL", kw: 20 + ((i * 37) % 180), voltageV: 433, status: "W" as const,
+      group: i % 5 === 0 ? `G${i % 50}` : undefined,
+    }));
+    const t = performance.now();
+    const r = sizeTransformers(rows, 433, { ...DEFAULT_OPTIONS, ratingsKva: [2000] });
+    expect(performance.now() - t).toBeLessThan(10_000); // it took over 8 s here, and grew steeply, before the running totals
+    expect(r.recommended).toBeDefined();
+    const placed = r.sections!.flatMap((s) => s.loads.map((l) => l.rowNumber)).sort((a, b) => a - b);
+    expect(placed).toEqual(rows.map((x) => x.rowNumber));
+    for (const s of r.sections!) expect(s.kva).toBeCloseTo(s.loads.reduce((a, l) => a + l.kva, 0), 6);
+  });
+});
