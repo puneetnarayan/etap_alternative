@@ -15,6 +15,7 @@ export * from "./imcc-import";
 export * from "./intake";
 export * from "./sld";
 export * from "./load-edit";
+export * from "./load-grid";
 export * from "./sld-svg";
 export * from "./sld-ansi-svg";
 export * from "./design-basis";

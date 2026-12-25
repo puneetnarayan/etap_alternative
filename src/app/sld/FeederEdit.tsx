@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { addLoad, editLoad, EMPTY_LOAD, fmtInt, loadProblem, loadRow, parseStarter, removeLoad, sameTag, valuesOf, type LoadValues, type SldModel } from "@/core";
-import type { ListEdit } from "../AppShell";
+import type { ListEdit } from "../useListEdit";
+import { downloadList } from "../downloadList";
 
 /** What the panel shows: a row of the load list, a new load, or a PMCC/IMCC block. */
 export type Picked = { kind: "row"; row: number } | { kind: "new"; values: LoadValues } | { kind: "block" } | null;
@@ -52,10 +53,10 @@ function Text({ label, value, save, numeric }: { label: string; value: string; s
 
 const num = (v: string) => (v === "" ? undefined : Number(v));
 
-export interface FeederEditProps { list: ListEdit; model: SldModel | null; V: number; picked: Picked; setPicked: (p: Picked) => void; fileName: string }
+export interface FeederEditProps { list: ListEdit; model: SldModel | null; V: number; picked: Picked; setPicked: (p: Picked) => void }
 
 /** The bar above the drawing and the panel at the right: change, add and remove loads; the whole design follows. */
-export default function FeederEdit({ list, model, V, picked, setPicked, fileName }: FeederEditProps) {
+export default function FeederEdit({ list, model, V, picked, setPicked }: FeederEditProps) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const before = useRef<string | null>(null);
@@ -97,12 +98,6 @@ export default function FeederEdit({ list, model, V, picked, setPicked, fileName
     setPicked({ kind: "row", row: r.rowNumber! });
   };
   const remove = () => { if (picked?.kind === "row") { commit(removeLoad(sheet, picked.row), "Removed."); setPicked(null); } };
-  const download = async () => {
-    const buf = await (await import("@/core/load-list-workbook")).loadListWorkbookBuffer(sheet);
-    const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: `${fileName.replace(/\.xlsx$/i, "").replace(/_changed$/, "")}_changed.xlsx` });
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  };
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
@@ -133,7 +128,7 @@ export default function FeederEdit({ list, model, V, picked, setPicked, fileName
         <button type="button" onClick={() => setPicked({ kind: "new", values: { ...EMPTY_LOAD, voltageV: V } })}>+ Add feeder</button>
         <button type="button" disabled={!list.canUndo} onClick={() => step("Undone.", list.undo)} title="Undo (Ctrl+Z)">↶ Undo</button>
         <button type="button" disabled={!list.canRedo} onClick={() => step("Redone.", list.redo)} title="Redo (Ctrl+Y)">↷ Redo</button>
-        <button type="button" onClick={() => void download()} title="The load list with your changes, as an Excel file that can be uploaded again">Download load list</button>
+        <button type="button" onClick={() => { if (list.raw) void downloadList("pmcc", list.raw); }} title="The load list with your changes, as an Excel file that can be uploaded again">Download load list</button>
         <span aria-live="polite" data-note>{note || (list.raw?.edited ? "The load list was changed here." : "")}</span>
       </div>
       {picked?.kind === "block" && shell("PMCC / IMCC feeders", <p>This block is not a row of the load list. Its number and ratings are set on the Transformer sizing page.</p>)}
