@@ -55,6 +55,8 @@ So Incomer 1, Incomer 2 and the bus coupler each carry the **whole IMCC** and ha
 
 Two rows per IMCC with a working load, one for each incomer: `IMCC-01 Incomer 1`, `IMCC-01 Incomer 2`, Type Feeder, Amps = the IMCC's working current, 433 V. **Incomer 1 = W, Incomer 2 = S** (only one carries the IMCC at a time; the transformer sizing counts only the working one: the standby feeder is listed but not counted), both with the IMCC tag as **group**, so the sizing places them on different transformer sections. Sized from the working current, not from the ACB rating.
 
+**Check (`imccSupply`):** Incomer 2 of every IMCC has to be a PMCC outgoing (user). The IMCC page looks up both incomers in the finished PMCC design, shows bus and breaker, and warns with the reason when one is missing (switch OFF, no PMCC list, no working load ...) or when both are on the same bus.
+
 ## Output design (display and Excel)
 
 Both show each IMCC in **panel order**: Incomer 1 (cyan) | the loads | Bus coupler (light yellow) above Incomer 2 (cyan). Colours are those of the other reports: light-orange headers, ON light green, OFF light red, W lavender, S pink, spare (SP) gold, DOL / SS, VFD and Feeder pastels, loading green when within and red when over the ACB maximum loading.

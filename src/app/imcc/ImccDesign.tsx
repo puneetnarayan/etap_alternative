@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  NORMAL_STATE, REPORT_COLORS, breakerLabel, fmtInt, fmtPct, imccNetwork, kindColor, networkText, loadTypeOf, switchToFailover, switchToNormal, validateOperatingState,
+  NORMAL_STATE, REPORT_COLORS, breakerLabel, fmtInt, fmtPct, imccNetwork, imccSupply, sameBus, type IncomerSupply, kindColor, networkText, loadTypeOf, switchToFailover, switchToNormal, validateOperatingState,
   type BusResult, type ImccDesign, type OperatingState, type SwitchState,
 } from "@/core";
 import { publishTab } from "../keep";
@@ -19,7 +19,8 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").r
 export default function ImccDesign() {
   const { view } = useShell();
   const [ctab, setCtab] = useTab("imcc", ["boards", "settings", "feeders", "input"] as const, "boards"); // view C: tabs
-  const { basis, pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError } = useShell();
+  const { basis, pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError, loadList, sldModel } = useShell();
+  const supply = design ? imccSupply(design, sldModel, { autoFeeders, hasPmccList: !!loadList }) : [];
   const [dragging, setDragging] = useState(false);
   const [states, setStates] = useState<Record<string, OperatingState>>({});
   const input = useRef<HTMLInputElement>(null);
@@ -82,6 +83,7 @@ export default function ImccDesign() {
 
       {design && (
         <section>
+          <SupplyCheck supply={supply} />
           <h3 style={{ display: view !== "c" || tab === "boards" ? "block" : "none" }}>Design: {design.imccs.length} IMCC{design.imccs.length === 1 ? "" : "s"}</h3>
           <div style={vis("settings")}>
           <p style={{ fontSize: 13, margin: "2px 0" }}>
@@ -118,16 +120,30 @@ export default function ImccDesign() {
             (so its breaker is selected) but not counted. Sized from the IMCC&apos;s working current, not from the incomer breaker rating. {autoFeeders ? "The switch is ON: they are in the PMCC load list now." : "The switch is OFF: they are not in the PMCC load list."}
           </p>
           <table style={{ borderCollapse: "collapse", opacity: autoFeeders ? 1 : 0.5 }}>
-            <thead><tr><th style={th}>Outgoing feeder</th><th style={th}>Status</th><th style={th}>Current (A)</th><th style={th}>kVA</th><th style={th}>Group</th></tr></thead>
+            <thead><tr><th style={th}>Outgoing feeder</th><th style={th}>Status</th><th style={th}>Current (A)</th><th style={th}>kVA</th><th style={th}>Group</th><th style={th}>PMCC bus</th><th style={th}>Breaker (A)</th></tr></thead>
             <tbody>
-              {feeders.map((f) => (
-                <tr key={f.description}><td style={{ ...td, ...left }}>{f.description}</td><td style={td}>{f.status}</td><td style={td}>{fmtInt(f.amps)}</td><td style={td}>{fmtInt(f.kva)}</td><td style={td}>{f.group}</td></tr>
-              ))}
+              {feeders.map((f) => { const at = supply.find((x) => x.tag === f.imccTag && x.incomer === f.incomer); return (
+                <tr key={f.description}><td style={{ ...td, ...left }}>{f.description}</td><td style={td}>{f.status}</td><td style={td}>{fmtInt(f.amps)}</td><td style={td}>{fmtInt(f.kva)}</td><td style={td}>{f.group}</td><td style={td}>{at?.bus ?? "not in the PMCC"}</td><td style={td}>{at?.breakerA ?? ""}</td></tr>
+              ); })}
             </tbody>
           </table>
           </div>
         </section>
       )}
+    </div>
+  );
+}
+
+/** Says whether both incomers of every IMCC are outgoings of the PMCC, and names the ones that are not. */
+function SupplyCheck({ supply }: { supply: readonly IncomerSupply[] }) {
+  if (supply.length === 0) return null;
+  const missing = supply.filter((x) => x.missing), same = sameBus(supply), ok = missing.length === 0 && same.length === 0;
+  const reasons = [...new Set(missing.map((x) => x.missing!))];
+  return (
+    <div role="status" data-supply={ok ? "ok" : "check"} style={{ margin: "6px 0", padding: "3px 8px", fontSize: 13, background: ok ? REPORT_COLORS.within : REPORT_COLORS.over, color: "#000" }}>
+      {ok && <>✓ Incomer 1 and Incomer 2 of all {supply.length / 2} IMCCs are outgoings of the PMCC, on different buses: {supply.filter((x) => x.incomer === 2).map((x) => `${x.tag} Incomer 2 on ${x.bus}`).join(", ")}.</>}
+      {reasons.map((r) => <div key={r}>⚠ Not an outgoing of the PMCC: {missing.filter((x) => x.missing === r).map((x) => `${x.tag} Incomer ${x.incomer}`).join(", ")} ({r}).</div>)}
+      {same.length > 0 && <div>⚠ Both incomers on the same PMCC bus: {same.join(", ")}. The alternate supply is then not independent.</div>}
     </div>
   );
 }

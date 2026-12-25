@@ -16,6 +16,8 @@
   known primary (breaker below 100 A) are now counted too, as "primary to be defined"; IMCC feeders below 100 A show TBD, not a 100 A CT.
 - **MFMs:** one per incomer and one per outgoing, in the PMCC schedules and BOQ and the IMCC Excel sheet. ACB / MFM switches = (MFMs + ACBs + 20 %) / 24
   ports, rounded up, per transformer set and per IMCC; ports and spare share are on the Design basis page.
+- **IMCC incomers in the PMCC are checked:** the IMCC page shows the PMCC bus and breaker of both incomers of every IMCC, and warns when one is missing or when
+  both are on the same bus.
 - Table rows are lower (21 px instead of 29 px).
 - **More room for the work:** ☰ in the top bar shows the sidebar when you point at it, and 📌 pins or unpins it (kept in this browser; the SLD editor has its
   own setting). The icon-only sidebar is gone. The page name and status moved into the top bar, which stays in view. The load list has one toolbar line,
