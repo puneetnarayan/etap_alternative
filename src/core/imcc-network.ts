@@ -1,7 +1,6 @@
 import { DEFAULT_DESIGN_BASIS, profinetSparePorts, profinetSwitches, type DesignBasisSettings } from "./design-basis";
 import { loadTypeOf, type ImccDesign, type LoadResult } from "./imcc";
-import { ctPrimaryFor } from "./mcc-breaker";
-import { RELAY_USE_FEEDER, RELAY_USE_MOTOR } from "./protection";
+import { RELAY_USE_FEEDER, RELAY_USE_MOTOR, protectionFor } from "./protection";
 
 /**
  * CTs, relays (MPR) and Ethernet switches of an IMCC (user): every motor feeder and every other feeder has CTs and an MPR, standby and
@@ -11,9 +10,9 @@ import { RELAY_USE_FEEDER, RELAY_USE_MOTOR } from "./protection";
 export interface FeederMetering { ctPrimaryA?: number; ctText: string; relayUse: string }
 
 export function feederMetering(r: LoadResult, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): FeederMetering {
-  const ctPrimaryA = r.breaker?.kind === "REVIEW" ? undefined : ctPrimaryFor(r.breaker?.ratingA);
+  const ctPrimaryA = protectionFor(undefined, undefined, r.breaker ?? { kind: "REVIEW", status: "review", message: "" }, b).ctPrimaryA; // the rule of the PMCC: none below 100 A
   return {
-    ctPrimaryA, ctText: ctPrimaryA ? `CT ${ctPrimaryA}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}` : "CT: TBP",
+    ctPrimaryA, ctText: ctPrimaryA ? `CT ${ctPrimaryA}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}` : "CT: TBD",
     relayUse: loadTypeOf(r.load.method) === "DOL" ? RELAY_USE_MOTOR : RELAY_USE_FEEDER, // a VFD protects its own motor
   };
 }

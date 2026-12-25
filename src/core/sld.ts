@@ -1,6 +1,6 @@
 import { ctPrimaryFor, currentFor, DEFAULT_MCC_ASSUMPTIONS, selectBreaker, type BreakerSelection, type MccAssumptions } from "./mcc-breaker";
 import { DEFAULT_DESIGN_BASIS, incomerRuleA, type DesignBasisSettings, type StarterMethod } from "./design-basis";
-import { parseStarter, protectionFor, startingCurrentA, starterFor, type Protection, RELAY, RELAY_USE_FEEDER } from "./protection";
+import { parseStarter, protectionFor, startingCurrentA, starterFor, type Protection } from "./protection";
 import {
   currentOf, displayCombos, setCapacityKva, sizeLoad, type ComboResult, type LoadType, type RawLoadRow, type Section, type SizedLoad,
   type SizingOptions, type SizingResult,
@@ -144,10 +144,11 @@ function blocksOf(loads: SizedLoad[], b: DesignBasisSettings): SldFeeder[] {
   }
   return [...by].sort((a, b) => b[0] - a[0]).map(([amps, e]) => {
     // The block's own breaker is not in the app: shown at the stated rating (next standard size).
+    const protection = protectionFor(undefined, undefined, selectBreaker(amps), b); // each of them has a CT and an MPR, as every feeder (user)
     return {
       description: `PMCC/IMCC feeders ${amps} A`, type: "BLOCK" as const, standby: false, ratedAmps: amps, currentA: amps, designA: amps, kva: e.kva, standbyKva: 0,
       breaker: selectBreaker(amps), note: `${e.n} listed, ${e.counted} counted`, qty: e.counted, listed: e.n,
-      protection: { ...protectionFor(undefined, undefined, selectBreaker(amps), b), ctRatio: undefined, ctPrimaryA: undefined, relay: RELAY, relayUse: RELAY_USE_FEEDER },
+      protection, ctPrimaryA: protection.ctPrimaryA,
     };
   });
 }

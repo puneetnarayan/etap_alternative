@@ -40,7 +40,7 @@ export function boqMatrixTables(model: SldModel, lines: EquipmentLine[]): Matrix
     })
     .map((l) => ({ group: l.category === "Outgoing breaker" ? l.spec : "PMCC/IMCC feeder breakers", header: l.rating === "" ? "?" : `${l.rating} A`, cats: [l.category], spec: l.spec, rating: l.rating === "" ? undefined : l.rating }));
   const ctCols: MatrixCol[] = uniq(lines.filter((l) => l.category === "CT"), (l) => String(l.rating)).sort((x, y) => num(x.rating) - num(y.rating))
-    .map((l) => ({ group: `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA}, class ${model.basis.ct.meteringClass} / ${model.basis.ct.protectionClass}`, header: `${l.rating} A`, cats: ["CT"], rating: num(l.rating) }));
+    .map((l) => ({ group: `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA}, class ${model.basis.ct.meteringClass} / ${model.basis.ct.protectionClass}`, header: l.rating === "" ? "to be defined" : `${l.rating} A`, cats: ["CT"], ...(l.rating === "" ? { spec: l.spec } : { rating: l.rating }) }));
   const mainCols: MatrixCol[] = [
     ...uniq(lines.filter((l) => l.category === "Transformer"), (l) => String(l.rating)).map((l) => ({ group: "Transformer", header: `${l.rating} kVA`, cats: ["Transformer"], rating: num(l.rating) })),
     ...uniq(lines.filter((l) => l.category === "Incomer ACB"), (l) => String(l.rating)).map((l) => ({ group: "Incomer ACB", header: `${l.rating} A`, cats: ["Incomer ACB"], rating: num(l.rating) })),

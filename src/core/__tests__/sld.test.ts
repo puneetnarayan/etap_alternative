@@ -207,7 +207,7 @@ describe("SLD drawing", () => {
     const m = { ...model(), incomerAcbA: undefined, incomerCtA: undefined, couplerAcbA: undefined, couplerCtA: undefined };
     const { svg } = renderSetSvg(m, m.sets[0]);
     expect(svg).toContain("ACB: to be provided");
-    expect(svg).toContain("CT: to be provided");
+    expect(svg).toContain("CT: TBD");
     expect(svg).toContain("not counted");
     expect(svg).toContain("Fans &amp;");
     expect(svg).not.toMatch(/undefined|NaN/);

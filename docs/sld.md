@@ -45,6 +45,8 @@ User's rule: 24-port switches filled fully, spare ports = 15 % of the relays rou
 
 The incomer and bus coupler ACBs and the multifunction meters (MFM) are not on these switches: one separate switch per set ("ACB / MFM switch"). Number of MFMs and switch size: to be confirmed.
 
+Every feeder has a CT and an MPR, the fixed PMCC/IMCC feeders too (one per listed feeder). A CT below the list (breaker under 100 A) is counted with "primary to be defined".
+
 ## Preview fit
 
 The SLD page has the switch "Fit drawing to the view" (ON by default): each set drawing is scaled to the width and the height of the preview area (proportions kept, centred). OFF shows the actual size with a sideways scroll. This changes only the preview; the PDF, SVG and PNG exports are unchanged.

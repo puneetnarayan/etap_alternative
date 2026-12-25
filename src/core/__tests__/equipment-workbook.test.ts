@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OPTIONS, buildSld, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
+import { CT_OPEN, DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, boqMatrixTables, buildSld, drawSet, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
 import { profinetSparePorts, profinetSwitches, sanitizeDesignBasis } from "..";
 import { buildEquipmentWorkbook, equipmentLines, equipmentWorkbookBuffer } from "../equipment-workbook";
 
@@ -37,9 +37,27 @@ describe("panel schedule, equipment schedule and BOQ", () => {
     expect(qty(l, "Transformer")).toBe(m.transformers);
     expect(qty(l, "Incomer ACB")).toBe(m.transformers);
     expect(l.filter((x) => x.category === "Outgoing breaker" && x.duty === "Standby")).toHaveLength(1);
-    // CT: primary rounded up from the breaker rating (250 A -> 250, 200 A -> 200, 630 A -> 750); none below 100 A
+    // CT: primary rounded up from the breaker rating (250 A -> 250, 200 A -> 200, 630 A -> 750); a breaker below 100 A has a CT with an open primary
     expect(l.filter((x) => x.category === "CT" && x.feeder === "Pump A").map((x) => x.rating)).toEqual([250]);
-    expect(l.some((x) => x.category === "CT" && x.feeder === "Small pump")).toBe(false);
+    expect(l.filter((x) => x.category === "CT" && x.feeder === "Small pump").map((x) => [x.spec, x.rating, x.qty])).toEqual([[CT_OPEN, "", 1]]);
+  });
+
+  it("the fixed PMCC / IMCC feeders have a CT and an MPR each, and their MPRs count for the switches", () => {
+    const o = { ...opts, mccFeeders: STANDARD_MCC_FEEDERS };
+    const m = buildSld(sizeTransformers(rows, 433, o), rows, o)!;
+    const l = equipmentLines(m);
+    const fixed = m.sets.flatMap((s) => s.sections.flatMap((x) => x.feeders)).filter((f) => f.type === "BLOCK").reduce((n, f) => n + f.listed!, 0);
+    expect(fixed).toBeGreaterThan(0);
+    expect(qty(l, "Relay")).toBe(5 + fixed);
+    expect(l.filter((x) => x.category === "CT" && !/^(Incomer|Bus coupler)/.test(x.feeder)).reduce((n, x) => n + x.qty, 0)).toBe(5 + fixed);
+    for (const s of m.sets) {
+      const relays = l.filter((x) => x.set === s.index && x.category === "Relay").reduce((n, x) => n + x.qty, 0);
+      expect(l.filter((x) => x.set === s.index && x.category === "PROFINET switch").map((x) => x.qty)).toEqual([profinetSwitches(relays)]);
+    }
+    const ct = boqMatrixTables(m, l)[1], open = ct.cols.findIndex((c) => c.header === "to be defined");
+    expect(ct.rows.at(-1)!.cells[open]).toBe(fixed + 1); // and the small pump
+    expect(ct.rows.at(-1)!.total).toBe(qty(l, "CT"));
+    for (const style of ["iec", "ansi"] as const) expect(m.sets.map((s) => drawSet(m, s, { style }).svg).join("").match(/ CT \+ MPR</g)!.length).toBeGreaterThan(0);
   });
 
   it("PROFINET switches: (relays + 15 % spare rounded up) / 24 ports, rounded up, per set", () => {

@@ -8,6 +8,9 @@ import type { SldModel } from "./sld";
 export const CATEGORIES = ["Transformer", "Incomer ACB", "Bus coupler ACB", "Outgoing breaker", "Outgoing breaker (PMCC/IMCC feeders)", "CT", "Relay", "Starter", "VFD", "Spare cable run", "PROFINET switch", "ACB / MFM switch"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+/** A CT whose primary is not known yet: breaker below 100 A, or no breaker selected. Counted, so that no feeder is without one. */
+export const CT_OPEN = "CT, primary to be defined";
+
 export interface EquipmentLine {
   set: number;
   section: string;
@@ -27,6 +30,7 @@ export function equipmentLines(model: SldModel): EquipmentLine[] {
   const out: EquipmentLine[] = [];
   const b = model.basis;
   const ct = (a?: number) => (a ? `CT ${a}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}, class ${b.ct.meteringClass} / ${b.ct.protectionClass}` : "");
+  const ctLine = (a?: number) => (a ? { spec: ct(a), rating: a, note: "" } : { spec: CT_OPEN, rating: "" as const, note: "The CT list starts at 100 A" });
   for (const set of model.sets) {
     for (const sec of set.sections) {
       out.push({ set: set.index, section: sec.name, tag: "", feeder: `Transformer ${sec.name}`, category: "Transformer", spec: `${model.voltageV === 433 ? "6.6/0.415 kV" : `to ${model.voltageV} V`} transformer`, rating: model.ratingKva, qty: 1, duty: "Common", note: "kVA" });
@@ -37,6 +41,8 @@ export function equipmentLines(model: SldModel): EquipmentLine[] {
         const base = { set: set.index, section: sec.name, tag: f.tag ?? "", feeder: f.description, duty } as const;
         if (f.type === "BLOCK") {
           out.push({ ...base, category: "Outgoing breaker (PMCC/IMCC feeders)", spec: "Breaker type to be defined", rating: f.breaker.ratingA ?? "", qty: f.listed ?? f.qty ?? 1, note: f.note ?? "" });
+          const each = { ...base, qty: f.listed ?? f.qty ?? 1 };
+          out.push({ ...each, category: "CT", ...ctLine(f.ctPrimaryA) }, { ...each, category: "Relay", spec: f.protection.relay, rating: "", note: f.protection.relayUse });
           continue;
         }
         const p = f.protection;
@@ -45,7 +51,7 @@ export function equipmentLines(model: SldModel): EquipmentLine[] {
           spec: p.device === "REVIEW" ? "REVIEW (breaker to be selected)" : `${p.device}${p.releaseCode ? " " + p.releaseCode : ""} ${p.poles}P`,
           rating: f.breaker.ratingA ?? "", qty: 1, note: p.note ?? "",
         });
-        if (f.ctPrimaryA) out.push({ ...base, category: "CT", spec: ct(f.ctPrimaryA), rating: f.ctPrimaryA, qty: 1, note: "" });
+        out.push({ ...base, category: "CT", qty: 1, ...ctLine(f.ctPrimaryA) });
         out.push({ ...base, category: "Relay", spec: p.relay, rating: "", qty: 1, note: p.relayUse });
         if (f.type === "VFD") out.push({ ...base, category: "VFD", spec: "VFD", rating: "", qty: 1, note: "Size from the manufacturer's data" });
         else if (f.starter) out.push({ ...base, category: "Starter", spec: f.starter === "DOL" ? "DOL contactor" : f.starter === "Star-delta" ? "Star-delta starter" : f.starter === "Soft starter" ? "Soft starter" : f.starter, rating: "", qty: 1, note: "" });

@@ -40,7 +40,7 @@ export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number; basis?: D
   [
     "Interlock: Incomer 1 and the bus coupler are never ON together. Incomer 1 unhealthy: Incomer 1 OFF, then bus coupler ON; Incomer 2 carries the whole IMCC.",
     "F01, F02 ... = feeder position in the panel. KM = contactor (RDOL: two, forward and reverse); SS = soft starter; M = motor; F = feeder. Dashed = standby or spare, not counted in the load.",
-    `CT primary/${basis.ct.meteringSecondaryA}/${basis.ct.protectionSecondaryA} A = metering / protection, indicative primary from the breaker rating; TBP = to be provided. MPR = motor protection relay (motor feeders: protection and current to PLC; VFD and other feeders: current only).`,
+    `CT primary/${basis.ct.meteringSecondaryA}/${basis.ct.protectionSecondaryA} A = metering / protection, indicative primary from the breaker rating; TBD = to be defined (the CT list starts at 100 A). MPR = motor protection relay (motor feeders: protection and current to PLC; VFD and other feeders: current only).`,
     networkText(imccNetwork(imcc, basis)),
     "Preliminary - not for construction. Cables, CTs of the incomers and bus coupler, and fault level are not covered.",
   ].forEach((t, i) => { g += text(24, height - 68 + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });

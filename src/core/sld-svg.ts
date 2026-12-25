@@ -24,7 +24,7 @@ function breakerTexts(f: SldFeeder): [string, string] {
 }
 
 /** CT label: primary / metering secondary / protection secondary. */
-const ctText = (primary: number | undefined, b: DesignBasisSettings) => (primary ? `CT ${primary}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}` : "CT: to be provided");
+const ctText = (primary: number | undefined, b: DesignBasisSettings) => (primary ? `CT ${primary}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}` : "CT: TBD");
 
 /** Opens the group of one feeder, with an invisible area over it, so that a page can tell which feeder was clicked. */
 export const feederStart = (f: SldFeeder, x: number, y: number, w: number, h: number) =>
@@ -77,7 +77,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
       // spare run provision: a dashed leg beside the cable leg (no cable connected)
       const leg = (y1: number, y2: number) => line(x, y1, x, y2, 1.6, dash) + line(x + 9, y1 + 3, x + 9, y2 - 3, 1, "3 3");
       let y = yb + 46;
-      if (!block) {
+      {
         // CT (metering and protection cores) and the relay it feeds
         g += line(x, y, x, yb + 92, 1.6, dash) + circle(x, yb + 86, 6, "none", dash) + text(x + 11, yb + 90, ctText(f.ctPrimaryA, model.basis), { size: 10.5, fill: C.muted, anchor: "start" });
         g += line(x + 5, yb + 90, x + 20, yb + 104, 1, "2 2") + relaySymbol(x + 20, yb + 97, dash);
@@ -85,8 +85,8 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
       }
       let cy: number;
       if (block) {
-        g += line(x, y, x, yb + 84 + 4, 1.6, dash) + rect(x - 13, yb + 88, 26, 26, C.block, "3 2") + text(x, yb + 106, "F", { bold: true, fill: C.ink });
-        cy = yb + 101;
+        g += line(x, y, x, yb + 116, 1.6, dash) + rect(x - 13, yb + 116, 26, 26, C.block, "3 2") + text(x, yb + 134, "F", { bold: true, fill: C.ink });
+        cy = yb + 129;
       } else if (f.type === "FEEDER") {
         g += leg(y, y + 36) + rect(x - 13, y + 36, 26, 26, C.feeder, dash) + text(x, y + 53, "F", { bold: true, fill: C.ink });
         cy = y + 49;
@@ -105,7 +105,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
       for (const l of wrap(f.description)) { g += text(x, ty, l); ty += 12; }
       if (block) {
         const [a, b] = (f.note ?? "").split(", ");
-        g += text(x, ty + 2, a, { size: 10.5, fill: C.muted }) + text(x, ty + 14, b ?? "", { size: 10.5, fill: C.muted });
+        g += text(x, ty + 2, a, { size: 10.5, fill: C.muted }) + text(x, ty + 14, b ?? "", { size: 10.5, fill: C.muted }) + text(x, ty + 26, `${f.listed ?? 1} CT + MPR`, { size: 10.5, fill: C.muted });
       } else {
         let yy = ty + 2;
         g += text(x, yy, `${f.ratedKw ? `${fmt(f.ratedKw)} kW - ` : ""}${fmt(f.currentA)} A`, { size: 10.5, fill: C.muted }); yy += 12;
@@ -139,7 +139,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
   const ly = height - 88;
   const legend = [
     `TM = thermal-magnetic release (motors: MPCB below ${model.basis.thermalMagneticMccbFromKw} kW${model.basis.mpcbMaxA ? ` up to ${model.basis.mpcbMaxA} A` : ""}, MCCB ${model.basis.thermalMagneticMccbFromKw} kW and above, ${model.basis.motorPoles}P); LSIG = electronic release (feeders, VFD input and ACBs; LSIG settings, Icu and Ics: pending fault data).`,
-    `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA} A = metering (class ${model.basis.ct.meteringClass}) / protection (class ${model.basis.ct.protectionClass}); MPR = motor protection relay on PROFINET (on VFD feeders and other feeders it only measures current and sends it to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.`,
+    `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA} A = metering (class ${model.basis.ct.meteringClass}) / protection (class ${model.basis.ct.protectionClass}); TBD = to be defined (the CT list starts at 100 A); MPR = motor protection relay on PROFINET (on VFD feeders and other feeders it only measures current and sends it to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.`,
     "Symbols (IEC 60617 style): circuit-breaker = switch with a cross; contactor (KM) = switch with an arc; CT = circle on the conductor; relay = rectangle, I> overcurrent measuring (MPR); M = motor; two circles = transformer.",
     "Dashed line beside a cable leg = spare run provision in the outgoing panel (no cable connected). Cable sizes: to be sized.",
     "Ethernet (PROFINET): the MPRs are on the relay switches; the incomer and bus coupler ACBs and the MFMs are on a separate switch, one per set.",
@@ -160,7 +160,7 @@ export function feederSchedule(set: SldSet): string[][] {
     return [
       sec.name, f.tag ?? "", f.description + (f.standby ? " (standby)" : ""), block ? "Block" : f.type, f.starter ?? "", f.ratedKw ? fmt(f.ratedKw) : "", fmt(f.currentA),
       block ? "" : fmt(f.designA), block ? "" : `${f.protection.device} ${f.protection.release}`.trim(), block ? "" : `${f.protection.poles}P`, breakerLabel(f.breaker),
-      f.protection.ctRatio ? `${f.protection.ctRatio} A` : block ? "" : "to be defined", block ? "" : `${f.protection.relay}: ${f.protection.relayUse}`,
+      f.protection.ctRatio ? `${f.protection.ctRatio} A` : "to be defined", `${f.protection.relay}: ${f.protection.relayUse}`,
       f.starting ? `${fmt(f.starting.a)} A (${f.starting.multiple}x)` : "", f.group ?? "", [f.note, f.protection.note].filter(Boolean).join("; "),
     ];
   }));

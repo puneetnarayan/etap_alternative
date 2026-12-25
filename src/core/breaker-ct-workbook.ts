@@ -179,12 +179,12 @@ export function buildBreakerCtWorkbook(model: SldModel, a: MccAssumptions = DEFA
     const rel = block || typeof des !== "number" || x.breaker.kind === "REVIEW" ? "" : p.release;
     put("release", { formula: `IF(OR(${f("kind")}="",${f("kind")}="REVIEW",${f("type")}="BLOCK"),"",IF(OR(${f("kind")}="EDO ACB",${f("type")}<>"DOL"),"Electronic LSIG","Thermal-magnetic"))`, result: rel });
     put("poles", { formula: `IF(${f("release")}="","",IF(AND(${f("type")}="DOL",${f("device")}<>"EDO ACB"),${A("motorPoles")},${A("feederPoles")}))`, result: rel ? p.poles : "" });
-    const ctp = block || typeof ratingNum !== "number" ? "" : p.ctPrimaryA ?? "to be defined";
-    put("ctp", { formula: `IF(OR(${f("type")}="BLOCK",NOT(ISNUMBER(${f("rating")}))),"",IF(${f("rating")}<${A("ctMin")},"to be defined",INDEX(${CT},COUNTIF(${CT},"<"&${f("rating")})+1)))`, result: ctp });
+    const ctp = typeof ratingNum !== "number" ? "" : p.ctPrimaryA ?? "to be defined";
+    put("ctp", { formula: `IF(NOT(ISNUMBER(${f("rating")})),"",IF(${f("rating")}<${A("ctMin")},"to be defined",INDEX(${CT},COUNTIF(${CT},"<"&${f("rating")})+1)))`, result: ctp });
     put("ctr", { formula: `IF(ISNUMBER(${f("ctp")}),${f("ctp")}&"/"&${A("ctMeter")}&"/"&${A("ctProt")},${f("ctp")})`, result: typeof ctp === "number" ? p.ctRatio : ctp });
     put("ctm", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctMeterClass")},"")`, result: typeof ctp === "number" ? model.basis.ct.meteringClass : "" });
     put("ctpc", { formula: `IF(ISNUMBER(${f("ctp")}),${A("ctProtClass")},"")`, result: typeof ctp === "number" ? model.basis.ct.protectionClass : "" });
-    put("relay", { formula: `IF(${f("type")}="BLOCK","",IF(${f("type")}="DOL","${RELAY}: ${RELAY_USE_MOTOR}","${RELAY}: ${RELAY_USE_FEEDER}"))`, result: block ? "" : `${RELAY}: ${motor ? RELAY_USE_MOTOR : RELAY_USE_FEEDER}` });
+    put("relay", { formula: `IF(${f("type")}="DOL","${RELAY}: ${RELAY_USE_MOTOR}","${RELAY}: ${RELAY_USE_FEEDER}")`, result: `${RELAY}: ${motor ? RELAY_USE_MOTOR : RELAY_USE_FEEDER}` });
     const mult = x.starting ? x.starting.multiple : "";
     put("mult", { formula: `IF(${f("type")}<>"DOL","",IF(${f("starter")}="Star-delta",${A("startSd")},IF(${f("starter")}="Soft starter",${A("startSs")},${A("startDol")})))`, result: mult });
     put("start", { formula: `IF(OR(${f("mult")}="",${f("cur")}=""),"",${f("cur")}*${f("mult")})`, result: x.starting ? x.starting.a : "" });

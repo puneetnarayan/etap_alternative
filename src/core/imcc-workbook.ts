@@ -76,7 +76,7 @@ function buildNetwork(ws: ExcelJS.Worksheet, set: ImccDesignSet, b: DesignBasisS
   put(r++, ["IMCC", "Feeder", "Description", "Status", "Breaker", `CT ratio (A)`, "Relay", "Use of the relay"], true);
   for (const m of set.imccs) m.bus.loads.forEach((x, i) => {
     const f = feederMetering(x, b);
-    put(r++, [m.tag, `F${String(i + 1).padStart(2, "0")}`, x.load.description, x.load.status ?? "", x.breaker ? breakerLabel(x.breaker) : "", f.ctPrimaryA ? f.ctText.slice(3) : "to be provided", "MPR (Ethernet / PROFINET)", f.relayUse]);
+    put(r++, [m.tag, `F${String(i + 1).padStart(2, "0")}`, x.load.description, x.load.status ?? "", x.breaker ? breakerLabel(x.breaker) : "", f.ctPrimaryA ? f.ctText.slice(3) : "to be defined", "MPR (Ethernet / PROFINET)", f.relayUse]);
   });
 }
 
