@@ -4,13 +4,13 @@
  * load list (`imccFeederRows`, `appendFeedersToSheet`); when OFF nothing outside the IMCC tab changes.
  *
  * Panel: Incomer 1 at the beginning; Incomer 2 and the bus coupler side by side at the other end. One bus carries all
- * the IMCC's loads. Normal state: Incomer 1 ON, Incomer 2 and bus coupler OFF. If Incomer 1 is unhealthy, Incomer 2 and the
- * bus coupler are both switched ON, with an interlock that switches Incomer 1 OFF first if it is ON.
+ * the IMCC's loads. Normal state: Incomer 1 ON; Incomer 2 (alternate supply) ON up to the bus coupler; bus coupler OFF. If
+ * Incomer 1 is unhealthy the bus coupler is switched ON, with an interlock that switches Incomer 1 OFF first if it is ON.
  * So Incomer 1, Incomer 2 and the bus coupler each carry the whole IMCC and have the same calculated rating.
  *
  * Script (`designImccs`): only working (W / w) loads are used for the design. They are taken in list order and fill an
  * IMCC until adding the next load would push its design current (working current x design multiplier) above the ACB
- * limit: the incomer ACB chosen by the user (630, 800, 1000 or 1250 A; default 1000 A) at its maximum loading (90 %, adjustable). Then the next IMCC starts, so the
+ * limit: the incomer ACB chosen by the user (630, 800, 1000 or 1250 A; default 1000 A) at its maximum loading (80 %, adjustable). Then the next IMCC starts, so the
  * number of IMCCs follows from the loads. Standby (S) and spare (SP) rows are placed with their group's (or the
  * preceding working load's) IMCC and are not counted. Current and breaker sizing reuse `currentFor` / `selectBreaker`.
  */
@@ -73,14 +73,14 @@ export type SwitchState = "ON" | "OFF";
 export interface OperatingState { incomer1: SwitchState; incomer2: SwitchState; coupler: SwitchState }
 export interface Validation { ok: boolean; errors: string[]; warnings: string[] }
 
-/** Normal: Incomer 1 ON, Incomer 2 and bus coupler OFF. */
-export const NORMAL_STATE: OperatingState = { incomer1: "ON", incomer2: "OFF", coupler: "OFF" };
+/** Normal: Incomer 1 carries the IMCC; Incomer 2 is ON and waits, without load, at the open bus coupler. */
+export const NORMAL_STATE: OperatingState = { incomer1: "ON", incomer2: "ON", coupler: "OFF" };
 /** Incomer 1 unhealthy: Incomer 1 OFF, Incomer 2 and bus coupler both ON. */
 export const FAILOVER_STATE: OperatingState = { incomer1: "OFF", incomer2: "ON", coupler: "ON" };
 
 /** Operating philosophy as a rule. The default: normal state, and the Incomer 1 failover with interlock. */
 export interface OperatingRule {
-  /** Incomer 2 and the bus coupler are switched ON when Incomer 1 is unhealthy. */
+  /** The bus coupler is switched ON (supply from Incomer 2) when Incomer 1 is unhealthy. */
   failoverOnIncomer1Unhealthy: boolean;
   /** A rule that differs from the default is an engineering change and needs a named authoriser. */
   authorisedBy?: string;
@@ -91,28 +91,29 @@ export function validateOperatingState(s: OperatingState, rule: OperatingRule = 
   const errors: string[] = [];
   const warnings: string[] = [];
   if (rule.failoverOnIncomer1Unhealthy !== DEFAULT_RULE.failoverOnIncomer1Unhealthy && !rule.authorisedBy?.trim()) {
-    errors.push("The operating philosophy differs from the default (Incomer 2 and the bus coupler ON when Incomer 1 is unhealthy). That is an engineering change and needs a named authoriser.");
+    errors.push("The operating philosophy differs from the default (supply through Incomer 2 and the bus coupler when Incomer 1 is unhealthy). That is an engineering change and needs a named authoriser.");
   }
-  if (s.incomer1 === "ON" && (s.incomer2 === "ON" || s.coupler === "ON")) {
-    errors.push(`Interlock: Incomer 1 is ON, so ${s.incomer2 === "ON" && s.coupler === "ON" ? "Incomer 2 and the bus coupler" : s.incomer2 === "ON" ? "Incomer 2" : "the bus coupler"} must stay OFF. Incomer 1 has to be switched OFF first.`);
+  if (s.incomer1 === "ON" && s.coupler === "ON") {
+    errors.push("Interlock: Incomer 1 is ON, so the bus coupler must stay OFF (the two supplies must not run in parallel). Incomer 1 has to be switched OFF first.");
   }
   if (s.incomer1 === "OFF") {
-    if (s.incomer2 === "ON" && s.coupler === "OFF") errors.push("Incomer 2 is ON with the bus coupler OFF: they are switched ON together (Incomer 2 and the bus coupler).");
-    else if (s.incomer2 === "OFF" && s.coupler === "ON") errors.push("The bus coupler is ON without Incomer 2: they are switched ON together.");
+    if (s.incomer2 === "ON" && s.coupler === "OFF") errors.push("The IMCC bus is not supplied: Incomer 2 is ON, but the bus coupler is OFF.");
+    else if (s.incomer2 === "OFF" && s.coupler === "ON") errors.push("The bus coupler is ON without Incomer 2: the IMCC is not supplied.");
     else if (s.incomer2 === "OFF" && s.coupler === "OFF") errors.push("No source is ON: the IMCC is not supplied.");
-    else if (!rule.failoverOnIncomer1Unhealthy) errors.push("Incomer 2 and the bus coupler ON is not permitted by the operating philosophy in use.");
+    else if (!rule.failoverOnIncomer1Unhealthy) errors.push("Supply through Incomer 2 and the bus coupler is not permitted by the operating philosophy in use.");
   }
   if (errors.length === 0) {
-    warnings.push(s.incomer1 === "ON"
-      ? "Normal state: Incomer 1 ON, Incomer 2 and bus coupler OFF."
-      : "Incomer 1 unhealthy: Incomer 1 OFF, Incomer 2 and bus coupler ON. Each carries the whole IMCC.");
+    warnings.push(s.incomer1 === "OFF"
+      ? "Incomer 1 unhealthy: Incomer 1 OFF, Incomer 2 and bus coupler ON. Each carries the whole IMCC."
+      : s.incomer2 === "ON" ? "Normal state: Incomer 1 ON, Incomer 2 ON up to the open bus coupler, bus coupler OFF."
+        : "Incomer 1 supplies the IMCC. Incomer 2 is OFF: the alternate supply is not ready.");
   }
   return { ok: errors.length === 0, errors, warnings };
 }
 
 /**
  * Incomer 1 unhealthy: the steps to take from `from`. The interlock switches Incomer 1 OFF first if it is ON, then
- * Incomer 2 and the bus coupler are switched ON together.
+ * the bus coupler is switched ON (after Incomer 2, should that one be OFF).
  */
 export function switchToFailover(from: OperatingState): { state: OperatingState; steps: string[] } {
   const steps: string[] = [];
@@ -122,11 +123,11 @@ export function switchToFailover(from: OperatingState): { state: OperatingState;
   return { state: { ...FAILOVER_STATE }, steps: steps.length ? steps : ["Already in the Incomer 1 unhealthy state"] };
 }
 
-/** Incomer 1 healthy again: the reverse order: Incomer 2 and the bus coupler OFF first, then Incomer 1 ON. */
+/** Incomer 1 healthy again: the reverse order: the bus coupler OFF first, then Incomer 1 ON; Incomer 2 stays ON. */
 export function switchToNormal(from: OperatingState): { state: OperatingState; steps: string[] } {
   const steps: string[] = [];
-  if (from.incomer2 === "ON") steps.push("Incomer 2 switched OFF");
   if (from.coupler === "ON") steps.push("Bus coupler switched OFF");
+  if (from.incomer2 === "OFF") steps.push("Incomer 2 switched ON");
   if (from.incomer1 === "OFF") steps.push("Incomer 1 switched ON");
   return { state: { ...NORMAL_STATE }, steps: steps.length ? steps : ["Already in the normal state"] };
 }
@@ -196,7 +197,7 @@ export interface ImccDesignSet {
 }
 
 export const LCE_FACTOR = 0.8;
-export const DEFAULT_ACB_MAX_LOADING = 0.9;
+export const DEFAULT_ACB_MAX_LOADING = 0.8;
 const SQ3 = Math.sqrt(3);
 const calcV = (v: number, a: MccAssumptions) => (Math.round(v) === 433 ? a.calcVoltage433 : v);
 
@@ -336,7 +337,7 @@ export interface ImccFeederRow {
   amps: number;
   kva: number;
   voltageV: number;
-  /** W for Incomer 1 (normally ON), S for Incomer 2 (takes over when Incomer 1 is unhealthy). */
+  /** W for Incomer 1 (carries the IMCC), S for Incomer 2 (ON without load; takes over when Incomer 1 is unhealthy). */
   status: "W" | "S";
   /** The IMCC tag: the two incomers go to different transformer sections (existing duty/standby group rule). */
   group: string;

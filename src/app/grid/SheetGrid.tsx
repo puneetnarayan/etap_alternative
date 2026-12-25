@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as KE, type PointerEvent as PE, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as DE, type KeyboardEvent as KE, type PointerEvent as PE, type ReactNode } from "react";
 import "./grid.css";
 
 /**
  * The one editable table of the app: works like a spreadsheet. A page gives the columns, the rows and what to do with changed cells; the grid
- * knows nothing about loads. Used for the PMCC and IMCC load lists; use it for every new list that the user fills in (docs/sheet-grid.md).
+ * knows nothing about loads. Used for the PMCC and IMCC load lists; use it for every new list that the user fills in (docs/load-list-sheet.md).
  */
 export interface GridChoice { value: string; label: string }
 export interface GridColumn {
@@ -26,7 +26,7 @@ export interface GridColumn {
   menu?: { label: string; run: () => void }[];
 }
 /** `cells` holds the stored values; read-only columns hold the text to show. */
-export interface GridLine { row: number; cells: Record<string, string>; flags?: Record<string, string>; muted?: boolean }
+export interface GridLine { row: number; cells: Record<string, string>; flags?: Record<string, string>; muted?: boolean; /** Cells changed by an update from a file, with the text before. */ was?: Record<string, string>; /** Row added by the update. */ fresh?: boolean }
 export interface GridEdit { row: number; id: string; value: string }
 
 export interface SheetGridProps {
@@ -43,12 +43,16 @@ export interface SheetGridProps {
   goTo?: { row: number; id?: string } | null;
   find?: string;
   onlyFlagged?: boolean;
+  /** Show these rows only. */
+  only?: ReadonlySet<number> | null;
+  /** An Excel file dropped on the table. */
+  onFile?: (file: File) => void;
   onUndo: () => void;
   onRedo: () => void;
   height: CSSProperties["height"];
 }
 
-const H = 29;
+const H = 21;
 const NUM_W = 46;
 interface Pos { r: number; c: number }
 
@@ -77,6 +81,7 @@ export default function SheetGrid(p: SheetGridProps) {
     const col = (id: string) => columns.find((c) => c.id === id);
     let ls = p.lines.filter((l) => Object.entries(filters).every(([id, v]) => (l.cells[id] ?? "") === v));
     if (p.onlyFlagged) ls = ls.filter((l) => l.flags && Object.keys(l.flags).length > 0);
+    if (p.only) ls = ls.filter((l) => p.only!.has(l.row));
     if (find) ls = ls.filter((l) => columns.some((c) => choiceLabel(c, l.cells[c.id] ?? "").toLowerCase().includes(find)));
     if (sort) {
       const c = col(sort.id), k = (l: GridLine) => l.cells[sort.id] ?? "";
@@ -88,9 +93,9 @@ export default function SheetGrid(p: SheetGridProps) {
     }
     return ls.map((l) => l.row);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, sort, find, p.onlyFlagged, p.lines.length, columns.length]);
+  }, [filters, sort, find, p.onlyFlagged, p.only, p.lines.length, columns.length]);
   const byRow = useMemo(() => new Map(p.lines.map((l) => [l.row, l])), [p.lines]);
-  const narrowed = Object.keys(filters).length > 0 || !!find || !!p.onlyFlagged;
+  const narrowed = Object.keys(filters).length > 0 || !!find || !!p.onlyFlagged || !!p.only;
   const shown: GridLine[] = useMemo(() => {
     const ls = order.flatMap((r) => byRow.get(r) ?? []);
     return narrowed ? ls : [...ls, { row: p.nextRow, cells: {} }]; // the empty line would be hidden by the filter as soon as it is used
@@ -103,7 +108,7 @@ export default function SheetGrid(p: SheetGridProps) {
 
   const lefts = useMemo(() => { let x = NUM_W; return columns.map((c) => { const l = x; x += c.width; return l; }); }, [columns]);
   const width = (lefts.at(-1) ?? NUM_W) + (columns.at(-1)?.width ?? 0);
-  const HEAD = 52;
+  const HEAD = 40;
 
   useEffect(() => {
     const el = box.current!;
@@ -287,6 +292,9 @@ export default function SheetGrid(p: SheetGridProps) {
   const cellBox = edit && box.current ? (() => { const b = box.current!.getBoundingClientRect(); return { x: b.left + lefts[at.c] - box.current!.scrollLeft, y: b.top + HEAD + at.r * H - box.current!.scrollTop }; })() : null;
   const headCol = head && columns.find((c) => c.id === head.id);
   const values = headCol ? [...new Set(p.lines.map((l) => l.cells[headCol.id] ?? ""))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })) : [];
+  const wasCols = useMemo(() => new Set(p.lines.flatMap((l) => Object.keys(l.was ?? {}))), [p.lines]);
+  const [over, setOver] = useState(false);
+  const file = (e: DE) => !!p.onFile && e.dataTransfer.types.includes("Files");
   const cellId = (r: number, c: number) => `sg-${p.label.replace(/\W/g, "")}-${r}-${c}`;
 
   return (
@@ -298,6 +306,10 @@ export default function SheetGrid(p: SheetGridProps) {
           <span>{narrowed ? `${shown.length} of ${p.lines.length} rows. ` : ""}Sorting and filters change the view only, not the list.</span>
         </div>
       )}
+      <div style={{ position: "relative" }}
+        onDragOver={(e) => { if (file(e)) { e.preventDefault(); setOver(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
+        onDrop={(e) => { if (!file(e)) return; e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) p.onFile!(f); }}>
+      {over && <div className="sg-over">Drop the Excel file to update this table</div>}
       <div
         ref={box} className="sg" role="grid" tabIndex={0} aria-label={p.label} aria-rowcount={shown.length + 1} aria-colcount={columns.length} aria-multiselectable aria-activedescendant={line ? cellId(at.r, at.c) : undefined} style={{ height: p.height }}
         onKeyDown={key} onPointerDown={down} onPointerMove={moved} onPointerUp={up} onPointerCancel={() => { drag.current = null; setFill(null); }}
@@ -311,7 +323,7 @@ export default function SheetGrid(p: SheetGridProps) {
             <div className="sg-r" aria-hidden><div className="sg-h sg-corner" style={{ width: NUM_W }} />{groups.map((g, i) => <div key={i} className={`sg-h sg-g-${g.g}`} style={{ width: g.w }}>{p.groupTitles[g.g]}</div>)}</div>
             <div className="sg-r" role="row"><div className="sg-h sg-corner" style={{ width: NUM_W }}>#</div>
               {columns.map((c) => (
-                <div key={c.id} role="columnheader" className="sg-h" style={{ width: c.width }} title={c.title}><span>{c.title}</span>
+                <div key={c.id} role="columnheader" className={`sg-h${wasCols.has(c.id) ? " was" : ""}`} style={{ width: c.width }} title={c.title}><span>{c.title}</span>
                   <button type="button" tabIndex={-1} aria-label={`Sort or filter ${c.title}`} className={filters[c.id] !== undefined || sort?.id === c.id ? "on" : undefined} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHead(head?.id === c.id ? null : { id: c.id, x: r.left, y: r.bottom }); }}>▾</button>
                 </div>
               ))}
@@ -320,15 +332,15 @@ export default function SheetGrid(p: SheetGridProps) {
           {shown.slice(r0, r1).map((l, i) => {
             const r = r0 + i, isNew = !byRow.has(l.row);
             return (
-              <div key={l.row} role="row" aria-rowindex={r + 2} data-line={l.row} className={`sg-r sg-l${l.muted ? " mute" : ""}`} style={{ top: HEAD + r * H, width }}>
-                <div className={`sg-n${r >= sel.r1 && r <= sel.r2 ? " on" : ""}`} role="rowheader" style={{ width: NUM_W }} title={isNew ? "Type in this line to add a row" : `Row ${r + 1}`}>{isNew ? "+" : r + 1}</div>
+              <div key={l.row} role="row" aria-rowindex={r + 2} data-line={l.row} className={`sg-r sg-l${l.muted ? " mute" : ""}${l.fresh ? " fresh" : ""}`} style={{ top: HEAD + r * H, width }}>
+                <div className={`sg-n${r >= sel.r1 && r <= sel.r2 ? " on" : ""}${l.fresh || l.was ? " was" : ""}`} role="rowheader" style={{ width: NUM_W }} title={isNew ? "Type in this line to add a row" : `Row ${r + 1}`}>{isNew ? "+" : r + 1}</div>
                 {columns.map((c, ci) => {
-                  const v = l.cells[c.id] ?? "", off = !isNew && c.off?.(l.cells), flag = l.flags?.[c.id], here = r === at.r && ci === at.c;
+                  const v = l.cells[c.id] ?? "", off = !isNew && c.off?.(l.cells), flag = l.flags?.[c.id], here = r === at.r && ci === at.c, was = l.was?.[c.id];
                   const inSel = r >= sel.r1 && r <= sel.r2 && ci >= sel.c1 && ci <= sel.c2, inFill = fill !== null && r > sel.r2 && r <= fill && ci >= sel.c1 && ci <= sel.c2;
                   const label = choiceLabel(c, v);
                   return (
-                    <div key={c.id} id={cellId(r, ci)} role="gridcell" aria-selected={inSel} aria-readonly={c.group === "out" || undefined} aria-invalid={flag ? true : undefined} data-col={c.id} title={flag ? `${label ? `${label}: ` : ""}${flag}` : label.length * 7 > c.width - 20 ? label : undefined}
-                      className={`sg-c ${c.group}${c.kind === "number" ? " n" : ""}${off ? " off" : ""}${flag ? " flag" : ""}${inSel && !here ? " sel" : ""}${inFill ? " fill" : ""}${here ? " here" : ""}${v === "" && label ? " auto" : ""}`} style={{ width: c.width }}>
+                    <div key={c.id} id={cellId(r, ci)} role="gridcell" aria-selected={inSel} aria-readonly={c.group === "out" || undefined} aria-invalid={flag ? true : undefined} data-col={c.id} title={was !== undefined ? `Before: ${choiceLabel(c, was) || "(blank)"}${flag ? `. ${flag}` : ""}` : flag ? `${label ? `${label}: ` : ""}${flag}` : label.length * 7 > c.width - 20 ? label : undefined}
+                      className={`sg-c ${c.group}${c.kind === "number" ? " n" : ""}${off ? " off" : ""}${flag ? " flag" : ""}${was !== undefined ? " was" : ""}${inSel && !here ? " sel" : ""}${inFill ? " fill" : ""}${here ? " here" : ""}${v === "" && label ? " auto" : ""}`} style={{ width: c.width }}>
                       <span>{isNew && ci === 0 ? <i>Type or paste here</i> : off || (isNew && v === "") ? "" : label}</span>
                       {hasMenu(c) && !off && c.group !== "out" && <b className="sg-dd" aria-hidden>▾</b>}
                       {fill === null && r === sel.r2 && ci === sel.c2 && !edit && !isNew && c.group !== "out" && <u className="sg-fill" title="Drag down to fill" aria-hidden />}
@@ -343,6 +355,7 @@ export default function SheetGrid(p: SheetGridProps) {
               value={edit.text} onChange={(e) => setEdit({ text: e.target.value, menu: hasMenu(col), all: false, hi: col.free || col.group === "own" ? -1 : 0 })} onKeyDown={editKey} onBlur={() => finish()} autoComplete="off" spellCheck={false} />
           )}
         </div>
+      </div>
       </div>
       {edit?.menu && opts.length > 0 && cellBox && (
         <Pop x={cellBox.x} y={cellBox.y + H} above={cellBox.y} min={col.width}>

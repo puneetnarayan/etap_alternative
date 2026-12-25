@@ -18,3 +18,9 @@ in the browser; "Download Excel" gives a file that can be uploaded again.
   **Rule: every table that the user fills in uses this component.**
 - `src/core/load-grid.ts`: fields, cell changes, checks, quick entry, several loads (tests in `load-grid.test.ts`).
 - `src/app/useListEdit.ts`: a list with undo and redo (100 steps, until the page is reloaded).
+
+## Excel file back into the table
+
+Download the list, change it in Excel, save, and drop the file on the table (`compareLists` in `src/core/list-compare.ts`). The file takes the place of the list
+as one undo step. Rows are matched by tag, then by equal values, then by description, then by position, so inserted, removed or moved rows do not make other
+rows look changed. A file whose name says it belongs to the other list, or without the required columns, is refused and nothing changes.

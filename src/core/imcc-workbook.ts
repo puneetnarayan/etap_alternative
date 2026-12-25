@@ -58,7 +58,7 @@ function buildSummary(ws: ExcelJS.Worksheet, set: ImccDesignSet, o: ImccWorkbook
     ["Limit per IMCC", `${set.maxDesignA.toFixed(0)} A design current (working current x design multiplier): ${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading`],
     ["IMCCs", String(set.imccs.length)],
     ["Automatic PMCC feeders", o.linked ? "ON: each incomer is an outgoing feeder of the PMCC list (see below)" : "OFF: the IMCC design is independent; nothing is added to the PMCC"],
-    ["Operating philosophy", "Normal: Incomer 1 ON, Incomer 2 and bus coupler OFF. Incomer 1 unhealthy: Incomer 2 and bus coupler both ON, with an interlock that switches Incomer 1 OFF first."],
+    ["Operating philosophy", "Normal: Incomer 1 ON, Incomer 2 ON without load up to the open bus coupler, bus coupler OFF. Incomer 1 unhealthy: the bus coupler is switched ON, with an interlock that switches Incomer 1 OFF first."],
   ];
   info.forEach(([k, v], i) => {
     ws.getCell(4 + i, 1).value = k; ws.getCell(4 + i, 1).font = F({ bold: true }); ws.mergeCells(4 + i, 1, 4 + i, 3);
@@ -113,7 +113,7 @@ function buildImccSheet(ws: ExcelJS.Worksheet, imcc: ImccDesign, set: ImccDesign
     ["Incomer 1 supplied from", feeder(1)],
     ["Incomer 2 supplied from", feeder(2)],
     ["Panel order", "Incomer 1 at the beginning; at the other end the bus coupler, with Incomer 2 below it."],
-    ["Operating philosophy", "Normal: Incomer 1 ON, Incomer 2 and bus coupler OFF. Incomer 1 unhealthy: Incomer 2 and bus coupler both ON, interlocked so Incomer 1 is switched OFF first."],
+    ["Operating philosophy", "Normal: Incomer 1 ON, Incomer 2 ON without load up to the open bus coupler, bus coupler OFF. Incomer 1 unhealthy: the bus coupler is switched ON, interlocked so Incomer 1 is switched OFF first."],
   ];
   info.forEach(([k, v], i) => {
     const r = 4 + i;
@@ -154,8 +154,8 @@ function buildImccSheet(ws: ExcelJS.Worksheet, imcc: ImccDesign, set: ImccDesign
     if (loading) { const c = ws.getCell(r, 18); c.value = { formula: `IF(N(Q${r})>0,M${r}/Q${r},"")` } as ExcelJS.CellValue; c.numFmt = "0.0%"; c.fill = fill(WITHIN); }
   };
   lr(1, "Incomer 1", INCOMER, "ON", "OFF", inc1, imcc.incomer1, "Carries the whole IMCC in the normal state.", true);
-  lr(2, "Bus coupler", COUPLER, "OFF", "ON", inc1, imcc.coupler, "Switched ON together with Incomer 2: same rating as Incomer 1.", true);
-  lr(3, "Incomer 2", INCOMER, "OFF", "ON", inc1, imcc.incomer2, "Takes over the whole IMCC (with the bus coupler) if Incomer 1 is unhealthy: same rating as Incomer 1.", true);
+  lr(2, "Bus coupler", COUPLER, "OFF", "ON", inc1, imcc.coupler, "Switched ON if Incomer 1 is unhealthy (Incomer 1 OFF first): same rating as Incomer 1.", true);
+  lr(3, "Incomer 2", INCOMER, "ON", "ON", inc1, imcc.incomer2, "Alternate supply, ON without load up to the bus coupler. Takes over the whole IMCC (with the bus coupler) if Incomer 1 is unhealthy: same rating as Incomer 1.", true);
   const cf = (ref: string, priority: number) => ws.addConditionalFormatting({
     ref, rules: [{ type: "cellIs", operator: "greaterThan", formulae: [limit], priority, style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: OVER } } } }],
   });
@@ -190,8 +190,8 @@ function buildImccSheet(ws: ExcelJS.Worksheet, imcc: ImccDesign, set: ImccDesign
   };
   totalsRow(inc1, `Incomer 1 – supplied from ${feeder(1)}`, "INC 1", "ON", imcc.incomer1, INCOMER, "Beginning of the panel. Totals of the loads below; rating from the working load of the whole IMCC.", true);
   bus.loads.forEach((x, n) => writeLoad(ws, first + n, x));
-  totalsRow(coup, "Bus coupler (above Incomer 2)", "BC", "OFF", imcc.coupler, COUPLER, "Switched ON with Incomer 2 if Incomer 1 is unhealthy; interlock: Incomer 1 OFF first. Same rating as Incomer 1.", false);
-  totalsRow(inc2, `Incomer 2 – supplied from ${feeder(2)}`, "INC 2", "OFF", imcc.incomer2, INCOMER, "Other end of the panel, below the bus coupler. Same totals and rating as Incomer 1.", false);
+  totalsRow(coup, "Bus coupler (above Incomer 2)", "BC", "OFF", imcc.coupler, COUPLER, "Switched ON if Incomer 1 is unhealthy; interlock: Incomer 1 OFF first. Same rating as Incomer 1.", false);
+  totalsRow(inc2, `Incomer 2 – supplied from ${feeder(2)}`, "INC 2", "ON", imcc.incomer2, INCOMER, "Alternate supply at the other end of the panel, below the bus coupler: ON without load while the coupler is OFF. Same totals and rating as Incomer 1.", false);
   cf(`R${inc1}:R${inc2}`, 2);
 
   let row = coup + 2;
@@ -263,7 +263,7 @@ function buildNotes(ws: ExcelJS.Worksheet, set: ImccDesignSet, a: MccAssumptions
   const text: [string, string][] = [
     ["Design script", `Working loads in list order fill an IMCC until its design current would exceed ${set.maxDesignA.toFixed(0)} A (${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading, adjustable in the application); the next load starts a new IMCC, so the number of IMCCs follows from the loads.`],
     ["Status", "W and w = working (counted, used for the design). S = standby and Spare (SP) are kept with their group's section but not counted."],
-    ["Operating philosophy", "Panel: Incomer 1 at the beginning; Incomer 2 and the bus coupler side by side at the other end. Normal: Incomer 1 ON, Incomer 2 and bus coupler OFF. Incomer 1 unhealthy: Incomer 2 and bus coupler both ON, with an interlock that switches Incomer 1 OFF first. ON is shown light green, OFF light red."],
+    ["Operating philosophy", "Panel: Incomer 1 at the beginning; Incomer 2 and the bus coupler side by side at the other end. Normal: Incomer 1 ON, Incomer 2 ON without load up to the open bus coupler, bus coupler OFF. Incomer 1 unhealthy: the bus coupler is switched ON, with an interlock that switches Incomer 1 OFF first. ON is shown light green, OFF light red."],
     ["Incomer ratings", "Incomer 1, Incomer 2 and the bus coupler each carry the whole IMCC, so they have the same calculated design rating (calculated, not nameplate or installed-device ratings). An ACB is loaded at most to the maximum loading above."],
     ["Automatic PMCC feeders", "When the switch is ON, each incomer is an outgoing feeder of the PMCC load list (Incomer 1 = W, Incomer 2 = S, same group, each with the IMCC working current). When OFF the IMCC design is independent."],
     ["Soft starter (SS)", "Calculated like a DOL motor (assumption, OPEN_ITEMS.md)."],

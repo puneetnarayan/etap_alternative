@@ -9,8 +9,8 @@ const HV_KEY = "opd:sld-hv:v1"; // project data, kept like the load list
 
 export interface SldStyleState { style: SldStyle; setStyle: (s: SldStyle) => void; hv: HvData; setHv: (h: HvData) => void; /** Second style: the transformer shown alone, by set index (none = the whole set). */ sectionOf: (set: number) => number | undefined; setSection: (set: number, section: number | undefined) => void; /** False until the stored choice was read. */ ready: boolean }
 
-/** The drawing style of the SLD and the HV values typed for the second style. */
-export function useSldStyle(): SldStyleState {
+/** The drawing style of the SLD and the HV values typed for the second style. A new `turn` reads them again. */
+export function useSldStyle(turn = 0): SldStyleState {
   const [style, setStyleState] = useState<SldStyle>("iec");
   const [hv, setHvState] = useState<HvData>(EMPTY_HV_DATA);
   const [ready, setReady] = useState(false);
@@ -22,7 +22,7 @@ export function useSldStyle(): SldStyleState {
       setHvState(sanitizeHvData(JSON.parse(kept(HV_KEY) ?? "null")));
     } catch { /* storage blocked or damaged: start with the defaults */ }
     setReady(true);
-  }, []);
+  }, [turn]);
   return {
     style, hv, ready,
     sectionOf: (set) => (style === "ansi" ? sections[set] : undefined),

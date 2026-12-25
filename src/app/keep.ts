@@ -18,3 +18,20 @@ export function kept(key: string): string | null {
 export function forget(key: string): void {
   try { sessionStorage.removeItem(key); localStorage.removeItem(key); } catch { /* blocked */ }
 }
+
+const mine = (key: string | null) => !!key?.startsWith("opd:") && !key.startsWith("opd:tab:");
+/** Before another tab is opened: makes this tab's state the latest one. */
+export function publishTab(): void {
+  try { for (const k of Object.keys(sessionStorage)) if (mine(k)) localStorage.setItem(k, sessionStorage.getItem(k)!); } catch { /* blocked */ }
+}
+/** For a tab that only shows: takes over the latest state, whatever this tab held before. */
+export function takeLatest(): void {
+  try { for (const k of Object.keys(sessionStorage)) if (mine(k)) sessionStorage.removeItem(k); } catch { /* blocked */ }
+}
+/** For a tab that only shows: calls `f` shortly after another tab saved something. Returns the way to stop. */
+export function fromOtherTab(f: () => void): () => void {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const on = (e: StorageEvent) => { if (e.storageArea !== localStorage || (e.key !== null && !mine(e.key))) return; clearTimeout(t); t = setTimeout(() => { takeLatest(); f(); }, 60); };
+  window.addEventListener("storage", on);
+  return () => { clearTimeout(t); window.removeEventListener("storage", on); };
+}

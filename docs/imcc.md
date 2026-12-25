@@ -33,9 +33,9 @@ The switch state is kept in the browser (localStorage), the two lists in the bro
 
 **Incomer 1 is at the beginning of the panel; Incomer 2 and the bus coupler are side by side at the other end.** One bus carries all the loads of the IMCC.
 
-- **Normal**: Incomer 1 ON, Incomer 2 OFF, bus coupler OFF.
-- **Incomer 1 unhealthy**: Incomer 2 and the bus coupler are both switched ON. **Interlock**: if Incomer 1 is ON it is switched OFF first (`switchToFailover`: Incomer 1 OFF → Incomer 2 ON → bus coupler ON; `switchToNormal` goes back in the reverse order).
-- Refused by `validateOperatingState`: Incomer 1 ON together with Incomer 2 and / or the bus coupler (interlock), Incomer 2 or the bus coupler ON alone, nothing ON. Changing the rule is an engineering change and needs a named authoriser.
+- **Normal**: Incomer 1 ON; Incomer 2 (alternate supply) ON without load up to the open bus coupler; bus coupler OFF. (Changed on the user's instruction; before, Incomer 2 was normally OFF.)
+- **Incomer 1 unhealthy**: the bus coupler is switched ON. **Interlock**: if Incomer 1 is ON it is switched OFF first (`switchToFailover`: Incomer 1 OFF → bus coupler ON; `switchToNormal`: bus coupler OFF → Incomer 1 ON).
+- Refused by `validateOperatingState`: Incomer 1 and the bus coupler ON together (interlock: the supplies must not run in parallel), and every state in which the IMCC bus has no supply. Changing the rule is an engineering change and needs a named authoriser.
 - **ON is shown light green, OFF light red** (screen and Excel).
 
 So Incomer 1, Incomer 2 and the bus coupler each carry the **whole IMCC** and have the **same rating**.
@@ -45,7 +45,7 @@ So Incomer 1, Incomer 2 and the bus coupler each carry the **whole IMCC** and ha
 1. Only **working (W / w)** loads are used for the design. `S` (standby) and `Spare` (shown as `SP`) are never counted. Any other status is flagged and the row is not counted or placed.
 2. Current per load: the application's `currentFor` (pf DOL 0.85, VFD 0.9, feeder 0.7; DOL efficiency 0.94; 433 V loads at 415 V, from the shared design basis); entered amps beat kW. kVA = √3 x V x I / 1000. **SS = soft starter** (calculated like DOL, confirmed). The type **Feeder** replaces the old "PWR FDR" (an old "PWR FDR" is read as Feeder).
 3. **The incomer ACB is chosen on the page by radio buttons: 630, 800, 1000 (default) or 1250 A.** All three devices (Incomer 1, Incomer 2, bus coupler) are this ACB.
-4. **ACB maximum loading: 90 % by default, adjustable in a field (50 to 100 %).** One IMCC takes at most ACB size x maximum loading of design current (design = working current x 1.25), e.g. 1000 A x 90 % = 900 A.
+4. **ACB maximum loading: 80 % by default, adjustable in a field (50 to 100 %).** One IMCC takes at most ACB size x maximum loading of design current (design = working current x 1.25), e.g. 1000 A x 80 % = 800 A.
 5. Working loads are taken **in list order** and fill an IMCC; when the next load would exceed the limit, the next IMCC starts. The number of IMCCs follows from the loads. A single load above the limit is flagged and placed alone.
 6. S and SP rows are placed with their group's IMCC, else with the preceding working load; they carry no working load.
 7. Loading = design current / ACB rating, green within the limit, red above.
@@ -67,3 +67,9 @@ Both show each IMCC in **panel order**: Incomer 1 (cyan) | the loads | Bus coupl
 ## Running and testing
 
 `npm run dev`, open **IMCC Design**, drop `IMCC_sample_load_list.xlsx` (and `PMCC_sample_load_list.xlsx`); toggle the sidebar switch and watch **Transformer sizing**. `npx vitest run`, `npx tsc --noEmit`, `npx next build`.
+
+## Single-line diagram
+
+`renderImccSvg` (`src/core/imcc-sld-svg.ts`) draws one IMCC: Incomer 1 | the feeders in list order (F01, F02 ...) | bus coupler | Incomer 2. Working, standby and
+spare feeders are drawn; rows without a valid status or at another voltage belong to no IMCC and are not. It is shown below the IMCC load list and in its own
+browser tab (`/sld-view?list=imcc&n=1`). Only design results are shown: there are no IMCC rules for CTs, relays and cables yet.

@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  DEFAULT_INCOMER_ACB_A, INCOMER_ACB_OPTIONS, NORMAL_STATE, REPORT_COLORS, breakerLabel, fmtInt, fmtPct, kindColor, loadTypeOf, switchToFailover, switchToNormal, validateOperatingState,
+  NORMAL_STATE, REPORT_COLORS, breakerLabel, fmtInt, fmtPct, kindColor, loadTypeOf, switchToFailover, switchToNormal, validateOperatingState,
   type BusResult, type ImccDesign, type OperatingState, type SwitchState,
 } from "@/core";
+import { publishTab } from "../keep";
+import AcbRule from "./AcbRule";
 import { useShell } from "../AppShell";
 import { Tabs, useTab } from "../chrome";
 
@@ -17,8 +19,7 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").r
 export default function ImccDesign() {
   const { view } = useShell();
   const [ctab, setCtab] = useTab("imcc", ["boards", "settings", "feeders", "input"] as const, "boards"); // view C: tabs
-  const { pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA } = useShell();
-  const [acbText, setAcbText] = useState(String(Math.round(acbMaxLoading * 100)));
+  const { pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError } = useShell();
   const [dragging, setDragging] = useState(false);
   const [states, setStates] = useState<Record<string, OperatingState>>({});
   const input = useRef<HTMLInputElement>(null);
@@ -90,17 +91,8 @@ export default function ImccDesign() {
           </p>
           <fieldset style={{ margin: "6px 0", padding: "4px 10px" }}>
             <legend>Incomer ACB (Incomer 1, Incomer 2 and bus coupler)</legend>
-            {INCOMER_ACB_OPTIONS.map((r) => (
-              <label key={r} style={{ marginRight: 16 }}>
-                <input type="radio" name="incomer-acb" checked={incomerAcbA === r} onChange={() => setIncomerAcbA(r)} /> {r} A ACB{r === DEFAULT_INCOMER_ACB_A ? " (default)" : ""}
-              </label>
-            ))}
-            <span style={{ marginLeft: 8 }}>
-              <label>ACB maximum loading (%){" "}
-                <input style={{ width: 60 }} value={acbText} onChange={(e) => { setAcbText(e.target.value); const n = Number(e.target.value); if (e.target.value.trim() !== "" && Number.isFinite(n) && n >= 50 && n <= 100) setAcbMaxLoading(n / 100); }} />
-              </label>
-            </span>
-            <div style={{ fontSize: 12 }}>The largest design current per IMCC is the ACB size x its maximum loading = {fmtInt(design.maxDesignA)} A (adjustable: 50 to 100 %, default 90 %). The number of IMCCs follows.</div>
+            <AcbRule />
+            <div style={{ fontSize: 12 }}>The largest design current per IMCC is the ACB size x its maximum loading = {fmtInt(design.maxDesignA)} A (adjustable: 50 to 100 %, default 80 %). The number of IMCCs follows.</div>
           </fieldset>
           </div>
           <div style={vis("boards")}>
@@ -198,13 +190,13 @@ function Board({ imcc, state, setState }: { imcc: ImccDesign; state: OperatingSt
   );
   return (
     <section style={{ marginBottom: 14 }}>
-      <h3 style={{ marginBottom: 4 }}>{imcc.tag}</h3>
+      <h3 style={{ marginBottom: 4 }}>{imcc.tag} <a href={`/sld-view?list=imcc&n=${imcc.index}`} target="opd-sld-imcc" onClick={publishTab} style={{ fontSize: 13, fontWeight: 400, marginLeft: 8 }}>SLD in new tab ↗</a></h3>
       <table style={{ borderCollapse: "collapse" }}>
         <thead><tr><th style={th}>Element</th><th style={th}>Normal</th><th style={th}>Incomer 1 unhealthy</th><th style={th}>Working kVA</th><th style={th}>Working A</th><th style={th}>Design A</th><th style={th}>Calculated rating</th><th style={th}>Loading (limit {fmtPct(imcc.loadingLimit * 100)} %)</th><th style={th}>Now</th></tr></thead>
         <tbody>
           {element("Incomer 1", REPORT_COLORS.incomer, "incomer1", "ON", "OFF")}
           {element("Bus coupler", REPORT_COLORS.coupler, "coupler", "OFF", "ON")}
-          {element("Incomer 2", REPORT_COLORS.incomer, "incomer2", "OFF", "ON")}
+          {element("Incomer 2", REPORT_COLORS.incomer, "incomer2", "ON", "ON")}
         </tbody>
       </table>
       <p style={{ margin: "4px 0", fontSize: 13 }}>
@@ -226,7 +218,7 @@ function Board({ imcc, state, setState }: { imcc: ImccDesign; state: OperatingSt
               {bus.loads.map(row)}
               <tr>
                 <td style={bar(REPORT_COLORS.coupler)}>Bus coupler</td>
-                <td style={{ ...bar(REPORT_COLORS.coupler), ...left }} colSpan={7}>Next to Incomer 2 (below it) · switched ON with it if Incomer 1 is unhealthy</td>
+                <td style={{ ...bar(REPORT_COLORS.coupler), ...left }} colSpan={7}>Next to Incomer 2 (below it) · switched ON if Incomer 1 is unhealthy</td>
                 <td style={bar(REPORT_COLORS.coupler)}>{fmtInt(bus.workingKva)}</td><td style={bar(REPORT_COLORS.coupler)}>{fmtInt(bus.workingA)}</td>
                 <td style={bar(REPORT_COLORS.coupler)}>{fmtInt(bus.designA)}</td><td style={bar(REPORT_COLORS.coupler)}>{rate(imcc.coupler)}</td>
               </tr>
