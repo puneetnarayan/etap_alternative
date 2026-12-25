@@ -355,7 +355,7 @@ describe("Excel output", () => {
       for (const linked of [true, false]) {
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(await imccWorkbookBuffer(set, DEFAULT_MCC_ASSUMPTIONS, { sourceName: "x.xlsx", linked }));
-        expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", ...set.imccs.map((i) => i.tag), "Notes"]);
+        expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", ...set.imccs.map((i) => i.tag), "CT, MPR and switches", "Notes"]);
         const ws = wb.getWorksheet("IMCC-01")!;
         const texts: string[] = [];
         ws.eachRow((r) => r.eachCell((c) => { if (typeof c.value === "string") texts.push(c.value); }));

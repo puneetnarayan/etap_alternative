@@ -30,7 +30,7 @@ function View({ kind, n, turn }: { kind: ListKind; n: number; turn: number }) {
   const pmcc = kind === "pmcc", list = pmcc ? loadList : imccList;
   const { model, V, levels, setVoltage } = useSldModel({ loadList, assumptions, basis, enabled: pmcc, refreshKey: String(turn) });
   const { style, hv } = useSldStyle(turn);
-  const all = useMemo(() => (pmcc ? pmccDrawings(model, { style, hv }) : imccDrawings(imccDesign)), [pmcc, model, style, hv, imccDesign]);
+  const all = useMemo(() => (pmcc ? pmccDrawings(model, { style, hv }) : imccDrawings(imccDesign, basis)), [pmcc, model, style, hv, imccDesign, basis]);
   const [index, setIndex] = useState(n);
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [note, setNote] = useState("");
@@ -43,7 +43,7 @@ function View({ kind, n, turn }: { kind: ListKind; n: number; turn: number }) {
     setNote("Preparing…");
     try {
       const blob = what === "SVG" ? svgBlob(drawing.svg) : what === "PNG" ? await pngBlob(drawing.svg, drawing.width, drawing.height)
-        : pmcc ? await (await import("../sld/pdf")).buildSldPdf(model!, { fileName: list?.fileName ?? "", standbyOn: false, style, hv }) : await (await import("../sld/pdf")).buildImccPdf(imccDesign!, list?.fileName ?? "");
+        : pmcc ? await (await import("../sld/pdf")).buildSldPdf(model!, { fileName: list?.fileName ?? "", standbyOn: false, style, hv }) : await (await import("../sld/pdf")).buildImccPdf(imccDesign!, list?.fileName ?? "", basis);
       const url = URL.createObjectURL(blob);
       Object.assign(document.createElement("a"), { href: url, download: `${what === "PDF" ? (pmcc ? "SLD" : "IMCC_SLD") : `SLD_${now.label.replace(/\s/g, "_")}`}.${what.toLowerCase()}` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);

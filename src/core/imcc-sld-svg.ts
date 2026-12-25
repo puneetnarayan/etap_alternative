@@ -1,19 +1,22 @@
 import type { ImccDesign, LoadResult, SwitchState } from "./imcc";
-import { circle, esc, fmt, line, rect, SLD_COLORS as C, switchSymbol, text, wrap } from "./svg-parts";
+import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "./design-basis";
+import { feederMetering, imccNetwork, networkText } from "./imcc-network";
+import { circle, esc, fmt, line, rect, relaySymbol, SLD_COLORS as C, switchSymbol, text, wrap } from "./svg-parts";
 
 /**
  * Single-line diagram of one IMCC, in panel order: Incomer 1 (main supply) at the left end | every feeder of the list | bus coupler |
  * Incomer 2 (alternate supply) at the right end. Normal state: both incomers ON, bus coupler OFF, so Incomer 2 waits without load at the
- * coupler. Shows only what the IMCC design works out: no CTs, relays or cables, because there are no IMCC rules for them yet.
+ * coupler. Every feeder has a CT and an MPR (imcc-network.ts). No cables, because there is no IMCC rule for them yet.
  */
 const COL = 84, X0 = 150, YB = 176, SRC = 34;
 
-export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number }): { svg: string; width: number; height: number } {
+export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number; basis?: DesignBasisSettings }): { svg: string; width: number; height: number } {
   const loads = imcc.bus.loads, n = Math.max(loads.length, 1);
   const x1 = 84, first = X0 + 40, end = first + (n - 1) * COL + 52; // end of the main bus
   const xc = end + 60, x2 = xc + 130, width = x2 + 150;
+  const basis = o.basis ?? DEFAULT_DESIGN_BASIS;
   const lines = Math.max(1, ...loads.map((l) => wrap(l.load.description, 12, 8).length));
-  const height = YB + 236 + lines * 12 + 84;
+  const height = YB + 276 + lines * 12 + 97;
   const acb = imcc.incomer1.ratingA ? `EDO ACB ${fmt(imcc.incomer1.ratingA)} A` : "ACB: to be provided";
   const state = (x: number, y: number, s: SwitchState) => text(x, y, `Normally ${s}`, { size: 11, bold: true, anchor: "start", fill: s === "ON" ? C.ok : C.over });
   const incomer = (x: number, no: 1 | 2) =>
@@ -31,21 +34,23 @@ export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number }): { svg:
   g += text(first - 14, YB - 26, `${imcc.tag}, ${fmt(o.voltageV)} V`, { size: 14, bold: true, anchor: "start" });
   g += text(first - 14, YB - 11, `Working ${fmt(imcc.bus.workingKva)} kVA, ${fmt(imcc.bus.workingA)} A; design ${fmt(imcc.bus.designA)} A${load}`, { size: 11, anchor: "start", fill: imcc.loading !== undefined && imcc.loading > imcc.loadingLimit + 1e-9 ? C.over : C.text });
 
-  loads.forEach((l, i) => { g += feeder(l, first + i * COL, i + 1, height); });
+  loads.forEach((l, i) => { g += feeder(l, first + i * COL, i + 1, height, basis); });
   if (loads.length === 0) g += text(first, YB + 40, "No loads", { anchor: "start", fill: C.muted });
 
   [
     "Interlock: Incomer 1 and the bus coupler are never ON together. Incomer 1 unhealthy: Incomer 1 OFF, then bus coupler ON; Incomer 2 carries the whole IMCC.",
     "F01, F02 ... = feeder position in the panel. KM = contactor (RDOL: two, forward and reverse); SS = soft starter; M = motor; F = feeder. Dashed = standby or spare, not counted in the load.",
-    "Preliminary - not for construction. CTs, relays, cables and fault level are not covered.",
-  ].forEach((t, i) => { g += text(24, height - 42 + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
+    `CT primary/${basis.ct.meteringSecondaryA}/${basis.ct.protectionSecondaryA} A = metering / protection, indicative primary from the breaker rating; TBP = to be provided. MPR = motor protection relay (motor feeders: protection and current to PLC; VFD and other feeders: current only).`,
+    networkText(imccNetwork(imcc, basis)),
+    "Preliminary - not for construction. Cables, CTs of the incomers and bus coupler, and fault level are not covered.",
+  ].forEach((t, i) => { g += text(24, height - 68 + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
   const label = `Single-line diagram of ${imcc.tag}: Incomer 1 at the left, ${loads.length} feeders, bus coupler and Incomer 2 at the right.`;
   return { width, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(label)}"><rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>${g}</svg>` };
 }
 
-function feeder(r: LoadResult, x: number, no: number, height: number): string {
+function feeder(r: LoadResult, x: number, no: number, height: number, basis: DesignBasisSettings): string {
   const l = r.load, spare = l.status === "SP", standby = l.status === "S", dash = spare || standby ? "4 2" : "";
-  let g = `<g data-row="${l.srcRow ?? "none"}"><rect class="hit" x="${x - 30}" y="${YB + 4}" width="${COL - 2}" height="${height - YB - 64}" fill="none" stroke="none"/>`;
+  let g = `<g data-row="${l.srcRow ?? "none"}"><rect class="hit" x="${x - 30}" y="${YB + 4}" width="${COL - 2}" height="${height - YB - 90}" fill="none" stroke="none"/>`;
   const b = r.breaker, y = YB;
   g += line(x, y, x, y + 28, 1.6, dash) + switchSymbol(x, y + 39, "breaker", { dash });
   g += text(x + 11, y + 20, `F${String(no).padStart(2, "0")}`, { size: 10.5, bold: true, anchor: "start" });
@@ -53,7 +58,10 @@ function feeder(r: LoadResult, x: number, no: number, height: number): string {
   else if (b?.ratingA) g += text(x + 11, y + 36, b.kind === "EDO ACB" ? "ACB" : b.kind, { size: 10, anchor: "start", fill: C.muted }) + text(x + 11, y + 48, `${fmt(b.ratingA)} A`, { size: 11, bold: true, anchor: "start" });
   else g += text(x + 11, y + 40, spare ? "" : "no rating", { size: 10, anchor: "start", fill: C.over });
 
-  const m = l.method, y1 = y + 50, bottom = y + 150;
+  // CT and the relay it feeds
+  g += line(x, y + 50, x, y + 90, 1.6, dash) + circle(x, y + 66, 6, "none", dash) + text(x + 11, y + 68, feederMetering(r, basis).ctText, { size: 9.5, fill: C.muted, anchor: "start" });
+  g += line(x + 5, y + 70, x + 12, y + 80, 1, "2 2") + relaySymbol(x + 12, y + 74, dash);
+  const m = l.method, y1 = y + 90, bottom = y + 190;
   const motor = (from: number) => line(x, from, x, bottom - 14, 1.6, dash) + circle(x, bottom, 14, C.dol, dash) + text(x, bottom + 4, "M", { size: 12, bold: true, fill: C.ink });
   const box = (t: string, fill: string) => line(x, y1, x, y1 + 16, 1.6, dash) + rect(x - 17, y1 + 16, 34, 20, fill, dash) + text(x, y1 + 30, t, { size: 9, bold: true, fill: C.ink });
   if (m === "DOL" || m === "RDOL") {

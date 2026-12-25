@@ -6,6 +6,8 @@
  * Same look as the other workbooks of the application: Calibri 11, light-orange headers, blue input / green calculated.
  */
 import ExcelJS from "exceljs";
+import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "./design-basis";
+import { feederMetering, imccNetwork } from "./imcc-network";
 import { DEFAULT_MCC_ASSUMPTIONS, breakerLabel, type MccAssumptions } from "./mcc-breaker";
 import { stripAuthor } from "./mcc-workbook";
 import { FAILOVER_STATE, LCE_FACTOR, NORMAL_STATE, imccFeederRows, loadTypeOf, type ImccDesign, type ImccDesignSet, type LoadResult } from "./imcc";
@@ -33,6 +35,8 @@ export interface ImccWorkbookOptions {
   sourceName?: string;
   /** "Automatic PMCC feeders" switch state: names the PMCC outgoing feeder of each incomer, or says it is not linked. */
   linked: boolean;
+  /** Switch size, spare ports and CT secondaries. */
+  basis?: DesignBasisSettings;
 }
 
 export function buildImccWorkbook(set: ImccDesignSet, a: MccAssumptions = DEFAULT_MCC_ASSUMPTIONS, o: ImccWorkbookOptions = { linked: false }): ExcelJS.Workbook {
@@ -41,8 +45,39 @@ export function buildImccWorkbook(set: ImccDesignSet, a: MccAssumptions = DEFAUL
   wb.calcProperties.fullCalcOnLoad = true;
   buildSummary(wb.addWorksheet("Summary", { views: [{ showGridLines: false }] }), set, o);
   for (const i of set.imccs) buildImccSheet(wb.addWorksheet(i.tag, { views: [{ showGridLines: false }] }), i, set, o);
+  buildNetwork(wb.addWorksheet("CT, MPR and switches", { views: [{ showGridLines: false }] }), set, o.basis ?? DEFAULT_DESIGN_BASIS);
   buildNotes(wb.addWorksheet("Notes", { views: [{ showGridLines: false }] }), set, a);
   return wb;
+}
+
+/** Ethernet switches per IMCC, and the CT and MPR of every feeder. */
+function buildNetwork(ws: ExcelJS.Worksheet, set: ImccDesignSet, b: DesignBasisSettings) {
+  [12, 14, 46, 14, 16, 18, 34, 38].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  const put = (r: number, vals: unknown[], head = false) => vals.forEach((v, i) => {
+    const c = ws.getCell(r, i + 1); c.value = v as ExcelJS.CellValue; c.font = F({ bold: head }); c.border = BORDER;
+    c.alignment = { vertical: "middle", wrapText: true, horizontal: i === 2 && !head ? "left" : "center" }; if (head) c.fill = fill(HEADER);
+  });
+  ws.getCell("A1").value = "IMCC – CTs, motor protection relays (MPR) and Ethernet switches"; ws.getCell("A1").font = F({ bold: true, size: 16 });
+  ws.getCell("A2").value = "Every motor feeder and every other feeder has a CT and an MPR, standby and spare ones too. The incomers and the bus coupler are not on the relay switches: their ACBs and the MFMs have a separate switch."; ws.getCell("A2").font = F({ italic: true });
+  ws.getCell("A4").value = "Ports per switch"; ws.getCell("D4").value = b.profinetSwitch.ports;
+  ws.getCell("A5").value = "Spare ports (part of the MPRs)"; ws.getCell("D5").value = b.profinetSwitch.sparePct / 100; ws.getCell("D5").numFmt = "0%";
+  for (const a of ["A4", "A5"]) ws.getCell(a).font = F({ bold: true });
+  for (const a of ["D4", "D5"]) { ws.getCell(a).fill = fill("FFFFF2CC"); ws.getCell(a).border = BORDER; ws.getCell(a).font = F(); }
+  let r = 7;
+  put(r++, ["IMCC", "MPRs", "Spare ports", "Ports needed", "Relay switches", "ACBs (separate)", "Separate switch for ACBs and MFMs", "Note"], true);
+  const s1 = r;
+  for (const m of set.imccs) {
+    const n = imccNetwork(m, b);
+    put(r, [m.tag, n.relays, { formula: `ROUNDUP(ROUND(B${r}*$D$5,6),0)`, result: n.sparePorts }, { formula: `B${r}+C${r}`, result: n.relays + n.sparePorts }, { formula: `ROUNDUP(D${r}/$D$4,0)`, result: n.relaySwitches }, n.acbs, n.acbMfmSwitches, "Number of MFMs and size of the separate switch: to be confirmed"]);
+    r++;
+  }
+  if (set.imccs.length) { put(r, ["Total", ...["B", "C", "D", "E", "F", "G"].map((c) => ({ formula: `SUM(${c}${s1}:${c}${r - 1})` })), ""]); for (let i = 1; i <= 8; i++) ws.getCell(r, i).font = F({ bold: true }); r++; }
+  r++;
+  put(r++, ["IMCC", "Feeder", "Description", "Status", "Breaker", `CT ratio (A)`, "Relay", "Use of the relay"], true);
+  for (const m of set.imccs) m.bus.loads.forEach((x, i) => {
+    const f = feederMetering(x, b);
+    put(r++, [m.tag, `F${String(i + 1).padStart(2, "0")}`, x.load.description, x.load.status ?? "", x.breaker ? breakerLabel(x.breaker) : "", f.ctPrimaryA ? f.ctText.slice(3) : "to be provided", "MPR (Ethernet / PROFINET)", f.relayUse]);
+  });
 }
 
 /** ON = light green, OFF = light red. */

@@ -9,6 +9,8 @@
 - **IMCC rules changed (user):** Incomer 2 is normally ON (without load, bus coupler OFF). An IMCC is filled to 80 % of the incomer ACB rating (was 90 %,
   adjustable); more load goes to the next IMCC. **Existing lists can give more IMCCs than before.** Rating and limit can also be set beside the IMCC drawing.
 - **Incomer ACB rating per IMCC:** each IMCC can have its own rating (beside its drawing or its name on the IMCC page); the others keep the default.
+- **IMCC CTs, MPRs and Ethernet switches:** every feeder has a CT and an MPR on the SLD; relay switches are counted per IMCC, with a separate switch for the
+  incomer and coupler ACBs and the MFMs. New Excel sheet "CT, MPR and switches".
 - Table rows are lower (21 px instead of 29 px).
 - **More room for the work:** ☰ in the top bar shows the sidebar when you point at it, and 📌 pins or unpins it (kept in this browser; the SLD editor has its
   own setting). The icon-only sidebar is gone. The page name and status moved into the top bar, which stays in view. The load list has one toolbar line,

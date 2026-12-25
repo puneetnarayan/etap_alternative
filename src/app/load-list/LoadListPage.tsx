@@ -128,7 +128,7 @@ function ListSheet({ kind, list: edit, tabs, marks, setMarks }: { kind: ListKind
   };
 
   const { style, hv } = useSldStyle();
-  const drawings = useMemo(() => (pmcc ? pmccDrawings(model, { style, hv }) : imccDrawings(imccDesign)), [pmcc, model, style, hv, imccDesign]);
+  const drawings = useMemo(() => (pmcc ? pmccDrawings(model, { style, hv }) : imccDrawings(imccDesign, basis)), [pmcc, model, style, hv, imccDesign, basis]);
   const missing = pmcc ? 0 : rows.filter((r) => Object.values(r.cells).some(Boolean) && !drawings.some((d) => d.rows.has(r.row))).length;
 
   const [quick, setQuick] = useState("");

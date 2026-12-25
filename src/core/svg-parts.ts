@@ -51,3 +51,7 @@ export function switchSymbol(cx: number, cy: number, kind: "breaker" | "contacto
   else g += `<path d="M ${cx - 6} ${cy - 1} A 3.5 3.5 0 0 0 ${cx - 6} ${cy + 5.5}" fill="none" stroke="${C.line}" stroke-width="1.3"${d ? ` stroke-dasharray="${d}"` : ""}/>`;
   return o.horizontal ? `<g transform="rotate(-90 ${cx} ${cy})">${g}</g>` : g;
 }
+
+/** Relay: IEC rectangle with the measuring symbol I> (overcurrent) and the tag MPR. */
+export const relaySymbol = (x: number, y: number, dash = "") =>
+  rect(x, y, 40, 14, "#FFFFFF", dash) + text(x + 9, y + 10.5, "I>", { size: 8.5, bold: true, fill: C.ink }) + text(x + 27, y + 10.5, "MPR", { size: 8.5, bold: true, fill: C.ink });

@@ -72,4 +72,10 @@ Both show each IMCC in **panel order**: Incomer 1 (cyan) | the loads | Bus coupl
 
 `renderImccSvg` (`src/core/imcc-sld-svg.ts`) draws one IMCC: Incomer 1 | the feeders in list order (F01, F02 ...) | bus coupler | Incomer 2. Working, standby and
 spare feeders are drawn; rows without a valid status or at another voltage belong to no IMCC and are not. It is shown below the IMCC load list and in its own
-browser tab (`/sld-view?list=imcc&n=1`). Only design results are shown: there are no IMCC rules for CTs, relays and cables yet.
+browser tab (`/sld-view?list=imcc&n=1`). There is no IMCC rule for cables yet.
+
+## CTs, MPRs and Ethernet switches (`src/core/imcc-network.ts`)
+
+Every motor feeder and every other feeder has a CT and an MPR, standby and spare ones too. Each MPR takes one port: relay switches per IMCC = (MPRs + spare ports) /
+ports, rounded up, with the switch rule of the design basis (24 ports, 15 % spare; the same as for the PMCC). Incomers and bus coupler are not counted there: their
+three ACBs and the multifunction meters (MFM) have a separate switch, one per IMCC. Shown on the SLD, the IMCC page and the Excel sheet "CT, MPR and switches".

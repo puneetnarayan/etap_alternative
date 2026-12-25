@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  NORMAL_STATE, REPORT_COLORS, breakerLabel, fmtInt, fmtPct, kindColor, loadTypeOf, switchToFailover, switchToNormal, validateOperatingState,
+  NORMAL_STATE, REPORT_COLORS, breakerLabel, fmtInt, fmtPct, imccNetwork, kindColor, networkText, loadTypeOf, switchToFailover, switchToNormal, validateOperatingState,
   type BusResult, type ImccDesign, type OperatingState, type SwitchState,
 } from "@/core";
 import { publishTab } from "../keep";
@@ -19,7 +19,7 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").r
 export default function ImccDesign() {
   const { view } = useShell();
   const [ctab, setCtab] = useTab("imcc", ["boards", "settings", "feeders", "input"] as const, "boards"); // view C: tabs
-  const { pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError } = useShell();
+  const { basis, pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError } = useShell();
   const [dragging, setDragging] = useState(false);
   const [states, setStates] = useState<Record<string, OperatingState>>({});
   const input = useRef<HTMLInputElement>(null);
@@ -35,7 +35,7 @@ export default function ImccDesign() {
   async function download() {
     if (!design) return;
     const { imccWorkbookBuffer } = await import("@/core/imcc-workbook");
-    const buf = await imccWorkbookBuffer(design, assumptions, { sourceName: imccList?.fileName, linked: autoFeeders });
+    const buf = await imccWorkbookBuffer(design, assumptions, { sourceName: imccList?.fileName, linked: autoFeeders, basis });
     const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     const a = document.createElement("a");
     a.href = url; a.download = `IMCC_design_${stamp()}.xlsx`; document.body.appendChild(a); a.click(); a.remove();
@@ -107,7 +107,7 @@ export default function ImccDesign() {
             </ul>
           )}
           {design.imccs.map((i) => (
-            <Board key={i.tag} imcc={i} state={states[i.tag] ?? NORMAL_STATE} setState={(st) => setStates((x) => ({ ...x, [i.tag]: st }))} />
+            <Board key={i.tag} imcc={i} network={networkText(imccNetwork(i, basis))} state={states[i.tag] ?? NORMAL_STATE} setState={(st) => setStates((x) => ({ ...x, [i.tag]: st }))} />
           ))}
           </div>
 
@@ -143,7 +143,7 @@ const flip = (v: SwitchState): SwitchState => (v === "ON" ? "OFF" : "ON");
  * coupler (light yellow) side by side at the other end. ON is light green, OFF light red; W lavender, S pink, spare gold,
  * DOL / VFD / Feeder pastels; loading green within / red over the limit.
  */
-function Board({ imcc, state, setState }: { imcc: ImccDesign; state: OperatingState; setState: (s: OperatingState) => void }) {
+function Board({ imcc, network, state, setState }: { imcc: ImccDesign; network: string; state: OperatingState; setState: (s: OperatingState) => void }) {
   const bus: BusResult = imcc.bus;
   const v = validateOperatingState(state);
   const [steps, setSteps] = useState<string[]>([]);
@@ -205,6 +205,7 @@ function Board({ imcc, state, setState }: { imcc: ImccDesign; state: OperatingSt
         <span style={{ background: v.ok ? REPORT_COLORS.within : REPORT_COLORS.over, color: "#000", padding: "1px 6px" }}>{v.ok ? v.warnings.join(" ") : v.errors.join(" ")}</span>
         {steps.length > 0 && <span> Sequence: {steps.join(" → ")}.</span>}
       </p>
+      <p style={{ margin: "4px 0", fontSize: 13 }}>{network}</p>
       {imcc.issues.length > 0 && <ul style={{ margin: "2px 0", fontSize: 13 }}>{imcc.issues.map((x, n) => <li key={n}>{x.message}</li>)}</ul>}
       <details open>
         <summary style={{ cursor: "pointer", fontSize: 13 }}>Panel: Incomer 1 · loads · bus coupler · Incomer 2 ({bus.loads.length} load rows)</summary>
