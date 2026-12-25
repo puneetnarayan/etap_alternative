@@ -80,6 +80,10 @@ function breakerTexts(f: SldFeeder): [string, string] {
 /** CT label: primary / metering secondary / protection secondary. */
 const ctText = (primary: number | undefined, b: DesignBasisSettings) => (primary ? `CT ${primary}/${b.ct.meteringSecondaryA}/${b.ct.protectionSecondaryA}` : "CT: to be provided");
 
+/** Opens the group of one feeder, with an invisible area over it, so that a page can tell which feeder was clicked. */
+export const feederStart = (f: SldFeeder, x: number, y: number, w: number, h: number) =>
+  `<g ${f.rowNumber ? `data-row="${f.rowNumber}"` : 'data-row="block"'}><rect class="hit" x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="none"/>`;
+
 export interface SldSvg { svg: string; width: number; height: number }
 
 /** The drawing of one set. `standbyOn` also shows the section loading with the standby feeders counted. */
@@ -114,6 +118,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
     // Feeders
     sec.feeders.forEach((f, i) => {
       const x = X0 + 28 + i * SLD_COL;
+      g += feederStart(f, x - 40, yb + 4, SLD_COL - 2, ROWH - 80);
       const [k1, k2] = breakerTexts(f);
       const dash = f.standby ? "4 2" : "";
       g += line(x, yb, x, yb + 28, 1.6, dash);
@@ -165,6 +170,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
         g += text(x, yy, f.type === "FEEDER" ? "3.5C Al XLPE" : "3C Al XLPE", { size: 8.5, fill: C.muted });
         g += text(x, yy + 10, `+${model.basis.spareRuns} spare run`, { size: 8.5, fill: C.muted });
       }
+      g += "</g>";
     });
     // Bus coupler to the next section, on a riser at the right
     if (ri < set.sections.length - 1) {

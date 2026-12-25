@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { EMPTY_HV_DATA, HV_FIELDS, SLD_STYLES, isSldStyle, sanitizeHvData, type HvData, type SldSet, type SldStyle } from "@/core";
+import { keep, kept } from "../keep";
 
 const STYLE_KEY = "opd:sld-style:v1"; // localStorage: a preference of this browser
-const HV_KEY = "opd:sld-hv:v1"; // sessionStorage: project data, kept for this browser tab like the load list
+const HV_KEY = "opd:sld-hv:v1"; // project data, kept like the load list
 
 export interface SldStyleState { style: SldStyle; setStyle: (s: SldStyle) => void; hv: HvData; setHv: (h: HvData) => void; /** Second style: the transformer shown alone, by set index (none = the whole set). */ sectionOf: (set: number) => number | undefined; setSection: (set: number, section: number | undefined) => void; /** False until the stored choice was read. */ ready: boolean }
 
@@ -18,7 +19,7 @@ export function useSldStyle(): SldStyleState {
     try {
       const s = localStorage.getItem(STYLE_KEY);
       if (isSldStyle(s)) setStyleState(s);
-      setHvState(sanitizeHvData(JSON.parse(sessionStorage.getItem(HV_KEY) ?? "null")));
+      setHvState(sanitizeHvData(JSON.parse(kept(HV_KEY) ?? "null")));
     } catch { /* storage blocked or damaged: start with the defaults */ }
     setReady(true);
   }, []);
@@ -27,7 +28,7 @@ export function useSldStyle(): SldStyleState {
     sectionOf: (set) => (style === "ansi" ? sections[set] : undefined),
     setSection: (set, section) => setSections((o) => ({ ...o, [set]: section })),
     setStyle: (s) => { setStyleState(s); try { localStorage.setItem(STYLE_KEY, s); } catch { /* ignore */ } },
-    setHv: (h) => { setHvState(h); try { sessionStorage.setItem(HV_KEY, JSON.stringify(h)); } catch { /* ignore */ } },
+    setHv: (h) => { setHvState(h); keep(HV_KEY, JSON.stringify(h)); },
   };
 }
 

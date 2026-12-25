@@ -52,12 +52,12 @@ export function BoqMatrixView({ tables }: { tables: MatrixTable[] }) {
 }
 
 /** The feeder schedule table of one set. */
-export function FeederTable({ sched }: { sched: string[][] }) {
+export function FeederTable({ sched, rows, onEdit }: { sched: string[][]; /** Load list row of each line. */ rows: (number | undefined)[]; onEdit: (row: number) => void }) {
   return (
     <div style={{ overflowX: "auto" }}>
       <table style={{ borderCollapse: "collapse", marginTop: 4 }}>
-        <thead><tr>{FEEDER_HEAD.map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
-        <tbody>{sched.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} style={{ ...td, textAlign: j === 1 || j === 6 || j === 9 ? "left" : "center" }}>{c}</td>)}</tr>)}</tbody>
+        <thead><tr><th style={th}><span style={{ fontWeight: 400 }}>Change</span></th>{FEEDER_HEAD.map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+        <tbody>{sched.map((r, i) => <tr key={i}><td style={td}>{rows[i] !== undefined && <button type="button" aria-label={`Change ${r[1] || r[2]}`} onClick={() => onEdit(rows[i]!)} style={{ padding: "0 8px" }}>Edit</button>}</td>{r.map((c, j) => <td key={j} style={{ ...td, textAlign: j === 1 || j === 6 || j === 9 ? "left" : "center" }}>{c}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { boqMatrixTables, drawSet, equipmentLines, feederSchedule, fmtInt, fmtPct, type SldModel } from "@/core";
 import { Tabs } from "../chrome";
 import { HvPanel, SectionButtons, StyleButtons, type SldStyleState } from "./SldStyle";
+import { pickedAt, type Picked } from "./FeederEdit";
 import { BORDER, BoqMatrixView, FeederTable } from "./SldParts";
 
 type Tab = "drawing" | "schedule" | "boq" | "notes";
@@ -17,6 +18,9 @@ export interface WorkspaceProps {
   busy: boolean; status: { kind: "idle" | "busy" | "done" | "error"; text?: string };
   onPdf: () => void; onSchedule: (w: "breaker" | "load" | "equipment") => void; onSet: (index: number, kind: "svg" | "png") => void;
   notes: ReactNode;
+  /** The bar and panel to change feeders, and what a click on a feeder does. */
+  edit: ReactNode;
+  onPick: (p: Picked) => void;
 }
 
 const toggle = (on: boolean) => ({
@@ -33,6 +37,7 @@ export default function SldWorkspace(p: WorkspaceProps) {
   const [t, setT] = useState<Transform>(ONE);
   const view = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
+  const press = useRef<{ x: number; y: number; on: Picked } | null>(null); // a press that does not move is a click on a feeder
   const set = model.sets.find((x) => x.index === setIdx) ?? model.sets[0];
   const section = set ? p.st.sectionOf(set.index) : undefined;
   useEffect(() => { setT(ONE); }, [setIdx, p.standbyOn, style, section]);
@@ -80,6 +85,7 @@ export default function SldWorkspace(p: WorkspaceProps) {
 
       <div style={{ flex: 1, minWidth: 0 }}>
         <Tabs tabs={tabs} value={tab} onChange={setTab} />
+        {p.edit}
         {tab === "drawing" && set && (
           <>
             <div style={{ display: "flex", gap: 6, alignItems: "center", background: "#F3F3F1", border: "1px solid #E1E0D9", borderRadius: 8, padding: "4px 8px", marginBottom: 6, flexWrap: "wrap" }}>
@@ -101,10 +107,10 @@ export default function SldWorkspace(p: WorkspaceProps) {
             </p>
             <style>{".sld-ws svg{display:block;width:100%;height:100%;pointer-events:none}"}</style>
             <div
-              ref={view} className="sld-ws" role="img" aria-label={`Single-line diagram, set ${set.index}`}
-              onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
+              ref={view} className="sld-ws sld-edit" role="img" aria-label={`Single-line diagram, set ${set.index}`}
+              onPointerDown={(e) => { press.current = { x: e.clientX, y: e.clientY, on: pickedAt(e.target) }; drag.current = { x: e.clientX, y: e.clientY }; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
               onPointerMove={(e) => { const d = drag.current; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; drag.current = { x: e.clientX, y: e.clientY }; setT((o) => ({ ...o, x: o.x + dx, y: o.y + dy })); }}
-              onPointerUp={() => { drag.current = null; }}
+              onPointerUp={(e) => { drag.current = null; const d = press.current; press.current = null; if (d?.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) p.onPick(d.on); }}
               style={{ position: "relative", overflow: "hidden", background: "#fff", border: BORDER, borderRadius: 8, height: "calc(100vh - 250px)", minHeight: 320, cursor: "grab", touchAction: "none" }}
             >
               <div style={{ position: "absolute", inset: 0, transformOrigin: "0 0", transform: `translate(${t.x}px, ${t.y}px) scale(${t.s})` }} dangerouslySetInnerHTML={{ __html: svg }} />
@@ -114,7 +120,7 @@ export default function SldWorkspace(p: WorkspaceProps) {
         {tab === "schedule" && set && (
           <div>
             <p style={{ margin: "0 0 4px" }}>Feeder schedule of set {set.index} (choose the set in the list on the left).</p>
-            <FeederTable sched={sched} />
+            <FeederTable sched={sched} rows={set.sections.flatMap((x) => x.feeders.map((f) => f.rowNumber))} onEdit={(row) => p.onPick({ kind: "row", row })} />
           </div>
         )}
         {tab === "boq" && boq && (

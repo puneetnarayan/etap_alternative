@@ -13,6 +13,8 @@ import {
  */
 
 export interface SldFeeder {
+  /** Row of the load list this feeder comes from (1-based); absent for the PMCC/IMCC blocks. */
+  rowNumber?: number;
   description: string;
   /** "BLOCK" is a group of the fixed PMCC / IMCC feeders of one rating. */
   type: LoadType | "BLOCK";
@@ -124,7 +126,7 @@ function feederOf(l: SizedLoad, mcc: MccAssumptions, raw: RawLoadRow | undefined
   const starter = starterFor(l.type, l.ratedKw, explicit, b);
   const protection = protectionFor(starter, l.ratedKw, breaker, b);
   return {
-    description: l.description, type: l.type, standby: false, ratedKw: l.ratedKw, ratedAmps: l.amps, currentA: c.usedA ?? 0, designA: c.designA ?? 0,
+    rowNumber: l.rowNumber, description: l.description, type: l.type, standby: false, ratedKw: l.ratedKw, ratedAmps: l.amps, currentA: c.usedA ?? 0, designA: c.designA ?? 0,
     kva: l.kva, standbyKva: 0, breaker, tag: raw?.tag, starter, protection, starting: startingCurrentA(starter, c.usedA ?? 0, b),
     ctPrimaryA: protection.ctPrimaryA, group: l.group,
   };

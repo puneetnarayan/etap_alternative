@@ -1061,13 +1061,11 @@ export interface ParsedSheet {
   errors: string[];
 }
 
-/** Turn sheet data (array of rows, first non-empty row = headers) into load rows. */
-export function parseLoadSheet(data: Cell[][]): ParsedSheet {
-  const headerIdx = data.findIndex((r) => r.some((c) => !blank(c)));
-  if (headerIdx < 0) return { rows: [], errors: ["The sheet is empty."] };
-
-  const cols: Partial<Record<"description" | "type" | "voltage" | "amps" | "kw" | "group" | "status" | "tag" | "starter", number>> = {};
-  data[headerIdx].forEach((h, i) => {
+export type LoadColumn = "description" | "type" | "voltage" | "amps" | "kw" | "group" | "status" | "tag" | "starter";
+/** Which column holds what, from the header texts of a load list. */
+export function loadColumns(header: readonly Cell[]): Partial<Record<LoadColumn, number>> {
+  const cols: Partial<Record<LoadColumn, number>> = {};
+  header.forEach((h, i) => {
     const n = norm(h);
     if (!n) return;
     if (n.startsWith("desc")) cols.description ??= i;
@@ -1080,6 +1078,15 @@ export function parseLoadSheet(data: Cell[][]): ParsedSheet {
     else if (n.startsWith("tag") || n === "equipmenttag" || n === "feedertag") cols.tag ??= i;
     else if (n.startsWith("starter") || n.includes("startingmethod") || n.includes("startmethod")) cols.starter ??= i;
   });
+  return cols;
+}
+
+/** Turn sheet data (array of rows, first non-empty row = headers) into load rows. */
+export function parseLoadSheet(data: Cell[][]): ParsedSheet {
+  const headerIdx = data.findIndex((r) => r.some((c) => !blank(c)));
+  if (headerIdx < 0) return { rows: [], errors: ["The sheet is empty."] };
+
+  const cols = loadColumns(data[headerIdx]);
 
   const missing = (["description", "type", "amps", "kw", "voltage"] as const).filter((k) => cols[k] === undefined);
   if (missing.length > 0) {
