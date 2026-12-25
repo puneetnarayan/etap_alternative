@@ -54,12 +54,14 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     const r = E0 + i;
     const vals: (string | number)[] = [l.set, l.section, l.tag, l.feeder, l.category, l.spec, l.rating, l.qty, l.duty, l.note];
     vals.forEach((v, j) => { const c = eq.getCell(r, j + 1); c.value = v; cell(c, j === 7 || j === 6 ? SELECT : j >= 4 && j <= 5 ? SELECT : INPUT, false, j === 6 ? "0" : j === 7 ? "0" : undefined, j === 3 || j === 5 || j === 9); });
-    if (l.category === "PROFINET switch") {
-      // quantity = relays of the set / usable ports (Design assumptions B8), rounded up; the relay range stops above the first switch line
-      const lastBody = E0 + lines.findIndex((x) => x.category === "PROFINET switch") - 1;
+    const sw = l.category === "PROFINET switch" ? { of: "Relay", ports: "$B$5", spare: "$B$6" } : l.category === "ACB / MFM switch" ? { of: "MFM", ports: "$B$7", spare: "$B$8" } : null;
+    if (sw) {
+      // quantity = (items of the set + spare ports) / ports (Design assumptions B5:B8), rounded up; the range stops above the first switch line
+      const lastBody = E0 + lines.findIndex((x) => x.category === "PROFINET switch" || x.category === "ACB / MFM switch") - 1;
       const rng = (col: string) => `$${col}$${E0}:$${col}$${lastBody}`;
+      const items = `SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"${sw.of}")`, das = "'Design assumptions'!";
       const c = eq.getCell(r, 8);
-      c.value = { formula: `IF('Design assumptions'!$B$5>0,ROUNDUP((SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"Relay")+ROUNDUP(SUMIFS(${rng("H")},${rng("A")},$A${r},${rng("E")},"Relay")*'Design assumptions'!$B$6/100,0))/'Design assumptions'!$B$5,0),0)`, result: l.qty };
+      c.value = { formula: `IF(${das}${sw.ports}>0,ROUNDUP((${items}+ROUNDUP(${items}*${das}${sw.spare}/100,0))/${das}${sw.ports},0),0)`, result: l.qty };
       cell(c, CALC, true, "0");
     }
   });
@@ -157,7 +159,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
 
   // ---------------- Panel schedule ----------------
   title(panel, "Panel schedule: bus section by bus section", SUB);
-  const PH = ["Set", "Bus section", "Outgoing feeders (breakers)", "MPCB", "MCCB", "EDO ACB (outgoing)", "PMCC/IMCC feeder breakers", "CTs (outgoing)", "Relays", "Starters", "VFDs", "Standby feeders", "Spare cable runs"];
+  const PH = ["Set", "Bus section", "Outgoing feeders (breakers)", "MPCB", "MCCB", "EDO ACB (outgoing)", "PMCC/IMCC feeder breakers", "CTs (outgoing)", "Relays", "Starters", "VFDs", "Standby feeders", "Spare cable runs", "MFMs (incomer + outgoing)"];
   PH.forEach((h, i) => { const c = panel.getCell(4, i + 1); c.value = h; cell(c, ORANGE, true); });
   let pr = 5;
   const sections = model.sets.flatMap((s) => s.sections.map((x) => ({ set: s.index, name: x.name })));
@@ -178,6 +180,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
       [f("VFD"), cnt((l) => l.category === "VFD")],
       [`SUMIFS(${R("H")},${base},${R("E")},"Outgoing breaker",${R("I")},"Standby")`, cnt((l) => l.category === "Outgoing breaker" && l.duty === "Standby")],
       [f("Spare cable run"), cnt((l) => l.category === "Spare cable run")],
+      [f("MFM"), cnt((l) => l.category === "MFM")],
     ];
     panel.getCell(pr, 1).value = sec.set; cell(panel.getCell(pr, 1), INPUT, false, "0");
     panel.getCell(pr, 2).value = sec.name; cell(panel.getCell(pr, 2), INPUT);
@@ -213,7 +216,9 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
   const bs = model.basis;
   const sw: [string, number | { formula: string; result: number }, string][] = [
     ["PROFINET switch: ports", bs.profinetSwitch.ports, "Switch size (user: 24 ports, filled fully; no uplink ports)"],
-    ["PROFINET switch: spare ports (%)", bs.profinetSwitch.sparePct, "Spare ports = this share of the relays of the set, rounded up (user: 15 %). The ACBs and MFMs have a separate switch, one per set"],
+    ["PROFINET switch: spare ports (%)", bs.profinetSwitch.sparePct, "Spare ports = this share of the relays of the set, rounded up (user: 15 %)"],
+    ["ACB / MFM switch: ports", bs.acbMfmSwitch.ports, "Separate Ethernet switches for the incomer and bus coupler ACBs and the MFMs (one MFM per incomer and per outgoing)"],
+    ["ACB / MFM switch: spare ports (%)", bs.acbMfmSwitch.sparePct, "Switches = (incomers + outgoings + this share) / ports, rounded up (user: 20 %)"],
   ];
   sw.forEach(([k, v, n], i) => {
     const r = 5 + i;
@@ -240,7 +245,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     ["Cable data", "To be provided", "Ampacity, derating, voltage drop limits, lengths: not supplied, cable sizing not done"],
   ];
   rows.forEach(([k, v, n], i) => {
-    const r = 8 + i;
+    const r = 9 + i;
     das.getCell(r, 1).value = k; cell(das.getCell(r, 1), undefined, false, undefined, true);
     das.getCell(r, 2).value = v; cell(das.getCell(r, 2), INPUT, false, typeof v === "number" ? "0.00" : undefined);
     das.getCell(r, 3).value = n; cell(das.getCell(r, 3), undefined, false, undefined, true);

@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { CT_OPEN, DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, boqMatrixTables, buildSld, drawSet, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
-import { profinetSparePorts, profinetSwitches, sanitizeDesignBasis } from "..";
+import { acbMfmSwitches, profinetSparePorts, profinetSwitches, sanitizeDesignBasis } from "..";
 import { buildEquipmentWorkbook, equipmentLines, equipmentWorkbookBuffer } from "../equipment-workbook";
 
 const row = (o: Partial<RawLoadRow>): RawLoadRow => ({ rowNumber: 2, description: "x", type: "", voltageV: 433, status: "W", ...o });
@@ -54,6 +54,7 @@ describe("panel schedule, equipment schedule and BOQ", () => {
       const relays = l.filter((x) => x.set === s.index && x.category === "Relay").reduce((n, x) => n + x.qty, 0);
       expect(l.filter((x) => x.set === s.index && x.category === "PROFINET switch").map((x) => x.qty)).toEqual([profinetSwitches(relays)]);
     }
+    expect(qty(l, "MFM")).toBe(5 + fixed + m.transformers);
     const ct = boqMatrixTables(m, l)[1], open = ct.cols.findIndex((c) => c.header === "to be defined");
     expect(ct.rows.at(-1)!.cells[open]).toBe(fixed + 1); // and the small pump
     expect(ct.rows.at(-1)!.total).toBe(qty(l, "CT"));
@@ -75,11 +76,15 @@ describe("panel schedule, equipment schedule and BOQ", () => {
     expect(qty(l, "PROFINET switch")).toBe(m.sets.length * 1); // 5 relays + 1 spare in the one set: 1 switch
     const acb = l.filter((x) => x.category === "ACB / MFM switch"); // separate: not in the relay count
     expect(acb.map((x) => [x.set, x.qty])).toEqual(m.sets.map((x) => [x.index, 1]));
-    expect(acb[0].note).toContain(`${m.sets[0].sections.length} incomer and ${m.sets[0].couplers.length} bus coupler ACB`);
+    expect(qty(l, "MFM")).toBe(5 + m.transformers); // one per outgoing and one per incomer
+    expect([20, 21, 40, 41, 48].map((n) => acbMfmSwitches(n).switches)).toEqual([1, 2, 2, 3, 3]); // 24, 26, 48, 50 and 58 ports / 24
+    expect(acbMfmSwitches(30, sanitizeDesignBasis({ acbMfmSwitch: { ports: 48, sparePct: 0 } }))).toEqual({ sparePorts: 0, switches: 1 });
     const wb = buildEquipmentWorkbook(m);
     const das = wb.getWorksheet("Design assumptions")!;
     expect(das.getCell("B5").value).toBe(24); expect(das.getCell("B6").value).toBe(15);
     const eq = wb.getWorksheet("Equipment schedule")!;
+    expect(das.getCell("B7").value).toBe(24); expect(das.getCell("B8").value).toBe(20);
+    eq.eachRow((r, n) => { if (n >= 5 && r.getCell(5).value === "ACB / MFM switch") expect((r.getCell(8).value as { formula: string }).formula).toMatch(/"MFM".*\$B\$8.*\$B\$7/); });
     let formula = "";
     eq.eachRow((r, n) => { if (n >= 5 && r.getCell(5).value === "PROFINET switch") formula = (r.getCell(8).value as { formula: string }).formula; });
     expect(formula).toContain("'Design assumptions'!$B$5");
@@ -130,7 +135,7 @@ describe("panel schedule, equipment schedule and BOQ", () => {
     expect(rows.find((r) => r[0] === "Set 1 total")).toBeTruthy();
     expect(rows.find((r) => r[0] === "All sets")).toBeTruthy();
     // tables 2 to 4 exist
-    for (const h of ["2. Current transformers (primary rating; incomer, bus coupler and outgoing feeders)", "3. Transformers, incomer ACBs and bus coupler ACBs", "4. Relays, starters, VFDs and Ethernet switches (no total: different items)"]) expect(find(h)).toBeGreaterThan(t1);
+    for (const h of ["2. Current transformers (primary rating; incomer, bus coupler and outgoing feeders)", "3. Transformers, incomer ACBs and bus coupler ACBs", "4. Relays, MFMs, starters, VFDs and Ethernet switches (no total: different items)"]) expect(find(h)).toBeGreaterThan(t1);
   });
 
   it("panel schedule per section and the file opens with the expected sheets", async () => {

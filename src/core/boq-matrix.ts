@@ -48,6 +48,7 @@ export function boqMatrixTables(model: SldModel, lines: EquipmentLine[]): Matrix
   ];
   const unitCols: MatrixCol[] = [
     ...uniq(lines.filter((l) => l.category === "Relay"), (l) => l.spec).map((l) => ({ group: "Relay", header: l.spec, cats: ["Relay"], spec: l.spec })),
+    ...(lines.some((l) => l.category === "MFM") ? [{ group: "MFM", header: "MFM (incomer + outgoing)", cats: ["MFM"] }] : []),
     ...uniq(lines.filter((l) => l.category === "Starter"), (l) => l.spec).map((l) => ({ group: "Starter", header: l.spec, cats: ["Starter"], spec: l.spec })),
     ...(lines.some((l) => l.category === "VFD") ? [{ group: "VFD", header: "VFD", cats: ["VFD"], spec: "VFD" }] : []),
     ...(lines.some((l) => l.category === "PROFINET switch") ? [{ group: "PROFINET switch", header: "PROFINET switch (per set)", cats: ["PROFINET switch"], perSet: true }] : []),
@@ -77,6 +78,6 @@ export function boqMatrixTables(model: SldModel, lines: EquipmentLine[]): Matrix
     build("1. Outgoing feeder breakers (type and rating)", breakerCols, true, false),
     build("2. Current transformers (primary rating; incomer, bus coupler and outgoing feeders)", ctCols, true, true),
     build("3. Transformers, incomer ACBs and bus coupler ACBs", mainCols, false, true),
-    build("4. Relays, starters, VFDs and Ethernet switches (no total: different items)", unitCols, false, false),
+    build("4. Relays, MFMs, starters, VFDs and Ethernet switches (no total: different items)", unitCols, false, false),
   ].filter((t): t is MatrixTable => t !== null);
 }
