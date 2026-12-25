@@ -29,6 +29,7 @@ export default function EcrPage() {
   const s = useSummaries(list)(ecr?.id ?? "");
   const [ask, setAsk] = useState<Question | null>(null);
   const [note, setNote] = useState<{ kind: ListKind; text: string } | null>(null);
+  const cols = useMemo(() => columns((ecr?.shared?.trafos ?? []).map((t) => ({ value: t.tag, label: [...new Set([t.tag, t.type, t.rating, t.feeds && `feeds ${t.feeds}`])].filter(Boolean).join(" · ") }))), [ecr?.shared]);
   const undo = useRef<{ past: Ecr["trafos"][]; future: Ecr["trafos"][] }>({ past: [], future: [] });
   if (!st.ready) return <p>Opening…</p>;
   if (!project || !ecr || !st.at) return <p>No ECR is open. <Link href="/">Choose one on the Projects page</Link>, or add a project there.</p>;
@@ -88,7 +89,7 @@ export default function EcrPage() {
   return (
     <div style={{ fontSize: 13 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
-        <h1 style={{ margin: 0, fontSize: 19 }}>🏢 {ecr.name}</h1><span style={{ color: "#666" }}>{project.name}</span><Status s={s} /><span style={{ flex: 1 }} />
+        <h1 style={{ margin: 0, fontSize: 19 }}>🏢 {ecr.name}</h1><span style={{ color: "#666" }}>{project.name}{ecr.shared?.department ? ` · ${ecr.shared.department}` : ""}</span><Status s={s} /><span style={{ flex: 1 }} />
         <button type="button" onClick={() => addPanel("pmcc", null, true)} style={{ background: "#D5EFDD" }}>+ PMCC</button>
         <button type="button" onClick={() => addPanel("imcc", null, true)} style={{ background: "#D5EFDD" }}>+ IMCC list</button>
         {!project.practice && <button type="button" onClick={copyThis} title="A copy with all its panels, in the same project" style={{ background: "#DDEBFA" }}>⧉ Copy ECR</button>}
@@ -141,8 +142,8 @@ export default function EcrPage() {
       {s && ecr.pmccs.length > 0 && s.imccs.length > 0 && <section aria-label="Supply overview"><h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>🔀 Supply overview</h2><SupplyOverview ecr={ecr} s={s} /></section>}
 
       {rows.length > 0 && <section aria-label="Transformers">
-        <h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>⚡ Transformers <small style={{ fontWeight: 400, color: "#666" }}>Number, rating and loading come from the sizing. Type the rest in the yellow cells; blank = not given.</small></h2>
-        <SheetGrid label="Transformers" fixed columns={COLUMNS} lines={lines} nextRow={rows.length + 1} onEdit={onEdit} onUndo={() => back("past", "future")} onRedo={() => back("future", "past")} groupTitles={{ in: "Your entries", own: "", out: "Calculated" }} height={Math.min(420, 66 + rows.length * 21)} />
+        <h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>⚡ Transformers <small style={{ fontWeight: 400, color: "#666" }}>Number, rating and loading come from the sizing. Type the rest in the yellow cells; blank = not given.{ecr.shared?.trafos.length ? ` The tag cells offer the ${ecr.shared.trafos.length} transformers of the layout app: choose which one feeds which bus.` : ""}</small></h2>
+        <SheetGrid label="Transformers" fixed columns={cols} lines={lines} nextRow={rows.length + 1} onEdit={onEdit} onUndo={() => back("past", "future")} onRedo={() => back("future", "past")} groupTitles={{ in: "Your entries", own: "", out: "Calculated" }} height={Math.min(420, 66 + rows.length * 21)} />
       </section>}
       {s && s.checks.length > 0 && <details style={{ marginTop: 8 }} open={s.checks.length <= 6}><summary><b>Points to check ({s.checks.length})</b></summary><ul style={{ margin: "4px 0" }}>{s.checks.map((c) => <li key={c}>{c}</li>)}</ul></details>}
       {s && s.imccs.length > 0 && <p style={{ color: "#555", margin: "6px 0" }}>Incomer 1 is the working supply and counted in its PMCC; Incomer 2 is standby and not counted. Drawings: {s.imccs.length} IMCC SLD{s.imccs.length === 1 ? "" : "s"} on the Load list page. <a href="/sld-view?list=pmcc&n=1" target="opd-sld-pmcc" onClick={publishTab}>SLD of {here(st).pmcc?.tag ?? "the PMCC"} in a new tab ↗</a></p>}
@@ -151,8 +152,8 @@ export default function EcrPage() {
   );
 }
 
-const COLUMNS: GridColumn[] = [
-  { id: "tag", title: "Tag", group: "in", kind: "text", width: 100, series: true }, { id: "ratio", title: "Voltage ratio", group: "in", kind: "text", width: 110 }, { id: "vector", title: "Vector group", group: "in", kind: "text", width: 105 },
+const columns = (tags: { value: string; label: string }[]): GridColumn[] => [
+  { id: "tag", title: "Tag", group: "in", kind: tags.length ? "list" : "text", choices: tags, free: true, width: 100, series: true }, { id: "ratio", title: "Voltage ratio", group: "in", kind: "text", width: 110 }, { id: "vector", title: "Vector group", group: "in", kind: "text", width: 105 },
   { id: "impedance", title: "Impedance (%)", group: "in", kind: "text", width: 115 }, { id: "make", title: "Make", group: "in", kind: "text", width: 120 }, { id: "remarks", title: "Remarks", group: "in", kind: "text", width: 200 },
   { id: "pmcc", title: "PMCC", group: "out", kind: "text", width: 95 }, { id: "bus", title: "Feeds bus", group: "out", kind: "text", width: 85 }, { id: "kva", title: "Rating (kVA)", group: "out", kind: "text", width: 110 }, { id: "volt", title: "Level (V)", group: "out", kind: "text", width: 80 },
   { id: "load", title: "Load (kVA)", group: "out", kind: "text", width: 90 }, { id: "pct", title: "Loading", group: "out", kind: "text", width: 80 },

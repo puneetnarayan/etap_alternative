@@ -14,12 +14,12 @@ Project / department → ECR (electrical control room) → PMCCs, IMCC lists and
 
 ## Where the data is
 
-In the browser: IndexedDB `opd-projects`, one record per project. Every change is applied to the latest stored version, so two tabs can work on two panels. 💾 in
+In the team database where one is set up (`docs/database.md`). Otherwise, and for the practice project, in the browser: IndexedDB `opd-projects`, one record per project. Every change is applied to the latest stored version, so two tabs can work on two panels. 💾 in
 the top bar shows that a project has changes not saved to a file. Project files are JSON (`open-power-design-projects`, version 1); a value that is out of
 range falls back to its default when a file is opened. The sample files live in the practice project, which is not listed or counted.
 
 ## In the code
 
-`src/core/plant.ts` (types, results, file), `src/core/ecr-workbook.ts` (Excel), `src/app/projects/` (store, pages). The calculation pages work on the open PMCC and
+`src/core/plant.ts` (types, results, file), `src/core/ecr-workbook.ts` (Excel), `src/app/projects/` (store, pages; `remote.ts` database, `db.ts` browser), `src/server/` and `src/app/api/` (server). The calculation pages work on the open PMCC and
 IMCC list under the same browser keys as before; `keep.ts` reports each write to the store, which puts it into the open panel. Opening another panel
 copies it to those keys and mounts the page again.

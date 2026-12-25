@@ -8,7 +8,7 @@ import { sanitizeAssumptions } from "../designBasisStore";
 import Ask, { type Question } from "./Ask";
 import { readProjectFile, saveToFile, takeIn } from "./files";
 import { BLUE, More, Status, TEAL, chip } from "./look";
-import { add, edit, open, openPractice, remove, usePlant } from "./store";
+import { add, copyToDatabase, edit, logOut, open, openPractice, remove, usePlant } from "./store";
 import { useSummaries } from "./useSummary";
 
 const GREEN = "#D5EFDD", SKY = "#DDEBFA";
@@ -31,19 +31,29 @@ export default function ProjectsPage() {
 
   const unused = (names: string[], but = "") => (v: string) => (v.toLowerCase() !== but.toLowerCase() && names.some((x) => x.toLowerCase() === v.toLowerCase()) ? "This name is in use." : undefined);
   const names = real.map((p) => p.name);
+  const db = st.mode === "database", [copying, setCopying] = useState(false);
+  const ofLayout = (p: PlantProject) => p.ecrs.some((e) => e.shared?.layout);
+  const toSave = (p: PlantProject) => !db && needsSaving(p); // in the database: a file is only a backup
+  const inLayout = (what: string) => window.alert(`"${what}" is also used by the layout app. Rename or remove it there; the change then shows here.`);
   const goTo = (project: string, ecr: string) => { open({ project, ecr }); router.push("/ecr"); };
   const addEcr = (p: PlantProject) => setAsk({ title: `New ECR in ${p.name}`, label: "Name of the ECR (electrical control room)", value: nextTag("ECR", p.ecrs.map((e) => e.name.split(" ")[0])), ok: "Add ECR", check: unused(p.ecrs.map((e) => e.name)), run: (v) => { const e = newEcr(v); edit(p.id, (x) => ({ ...x, ecrs: [...x.ecrs, e] })); goTo(p.id, e.id); } });
   const addProject = () => setAsk({ title: "New project / department", label: "Name", value: "", ok: "Add project", check: unused(names), run: (v) => { add(newProject(v)); } });
   const projectMenu = (p: PlantProject): [string, () => void][] => [
-    ["Rename…", () => setAsk({ title: "Rename project / department", label: "Name", value: p.name, ok: "Rename", check: unused(names, p.name), run: (v) => edit(p.id, (x) => ({ ...x, name: v })) })],
+    ["Rename…", () => ofLayout(p) ? inLayout(p.name) : setAsk({ title: "Rename project / department", label: "Name", value: p.name, ok: "Rename", check: unused(names, p.name), run: (v) => edit(p.id, (x) => ({ ...x, name: v })) })],
     ["Save to a file", () => saveToFile([p], { assumptions, basis })],
     ["Copy", () => add(copyProject(p, nextTag(`${p.name} copy`, names)))],
-    ["Delete…", () => { if (window.confirm(`Delete the project "${p.name}" with ${n(p.ecrs.length, "ECR")} from this browser?\n\nThis cannot be undone.${needsSaving(p) ? " It has changes that are not saved to a file." : ""}`)) remove(p.id); }],
+    ["Delete…", () => { if (ofLayout(p)) { inLayout(p.name); return; } if (window.confirm(`Delete the project "${p.name}" with ${n(p.ecrs.length, "ECR")} ${db ? "for everyone" : "from this browser"}?\n\nThis cannot be undone.${toSave(p) ? " It has changes that are not saved to a file." : ""}`)) remove(p.id); }],
   ];
   const ecrMenu = (p: PlantProject, e: Ecr): [string, () => void][] => [
-    ["Rename…", () => setAsk({ title: "Rename ECR", label: "Name", value: e.name, ok: "Rename", check: unused(p.ecrs.map((x) => x.name), e.name), run: (v) => edit(p.id, (x) => ({ ...x, ecrs: x.ecrs.map((y) => (y.id === e.id ? { ...y, name: v } : y)) })) })],
+    ["Rename…", () => e.shared?.layout ? inLayout(e.name) : setAsk({ title: "Rename ECR", label: "Name", value: e.name, ok: "Rename", check: unused(p.ecrs.map((x) => x.name), e.name), run: (v) => edit(p.id, (x) => ({ ...x, ecrs: x.ecrs.map((y) => (y.id === e.id ? { ...y, name: v } : y)) })) })],
     ["Copy…", () => setAsk({ title: `Copy ${e.name}`, label: "Into project / department", value: p.id, choices: real.map((x) => ({ value: x.id, label: x.name })), ok: "Copy", run: (v) => { const c = copyEcr(e); edit(v, (x) => ({ ...x, ecrs: [...x.ecrs, { ...c, name: x.ecrs.some((y) => y.name === e.name) ? nextTag(`${e.name} copy`, x.ecrs.map((y) => y.name)) : e.name }] })); } })],
-    ["Delete…", () => { if (window.confirm(`Delete "${e.name}" with ${n(e.pmccs.length, "PMCC")} and ${n(e.imccs.length, "IMCC list")}?\n\nThis cannot be undone.`)) { if (st.at?.ecr === e.id) open(null); edit(p.id, (x) => ({ ...x, ecrs: x.ecrs.filter((y) => y.id !== e.id) })); } }],
+    ["Delete…", () => {
+      if (e.shared?.layout) { // the ECR itself belongs to the layout app
+        if (window.confirm(`"${e.name}" is used by the layout app, so it stays in the list.\n\nRemove its ${n(e.pmccs.length, "PMCC")} and ${n(e.imccs.length, "IMCC list")}, the feeds and the transformer details from this app? The layout is not touched.`)) { if (st.at?.ecr === e.id) open(null); edit(p.id, (x) => ({ ...x, ecrs: x.ecrs.map((y) => (y.id === e.id ? { ...y, pmccs: [], imccs: [], feeds: {}, trafos: {} } : y)) })); }
+        return;
+      }
+      if (window.confirm(`Delete "${e.name}" with ${n(e.pmccs.length, "PMCC")} and ${n(e.imccs.length, "IMCC list")}?\n\nThis cannot be undone.`)) { if (st.at?.ecr === e.id) open(null); edit(p.id, (x) => ({ ...x, ecrs: x.ecrs.filter((y) => y.id !== e.id) })); }
+    }],
   ];
 
   const readFile = async (f: File | undefined) => {
@@ -66,7 +76,7 @@ export default function ProjectsPage() {
 
   const card = (p: PlantProject, e: Ecr, s: EcrSummary | undefined) => (
     <div key={e.id} className="pj-card" role="link" tabIndex={0} aria-label={`Open ${e.name}`} onClick={() => goTo(p.id, e.id)} onKeyDown={(k) => { if (k.key === "Enter" && k.target === k.currentTarget) goTo(p.id, e.id); }}>
-      <div style={{ display: "flex", gap: 6, alignItems: "center" }}><b style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>🏢 {e.name}</b><Status s={s} /><More name={e.name} items={ecrMenu(p, e)} /></div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center" }}><b style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>🏢 {e.name}{e.shared?.department ? <small style={{ fontWeight: 400, color: "#666" }}> · {e.shared.department}</small> : null}</b><Status s={s} /><More name={e.name} items={ecrMenu(p, e)} /></div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, margin: "5px 0" }}>{e.pmccs.map((x) => <span key={x.id} style={chip(BLUE)}>{x.tag}</span>)}{s ? s.imccs.map((x) => <span key={x.tag} style={chip(TEAL)}>{x.tag}</span>) : e.imccs.map((x) => <span key={x.id} style={chip(TEAL)}>{x.tag}</span>)}</div>
       <div style={{ color: "#666", fontSize: 12 }}>{s?.status === "empty" ? "Open it and add a PMCC or IMCC load list" : s ? [...s.pmccs.flatMap((x) => x.groups).reduce((m, g) => m.set(g.ratingKva, (m.get(g.ratingKva) ?? 0) + g.count), new Map<number, number>())].map(([k, c]) => `${c} × ${fmtInt(k)} kVA`).concat(s.worstPct !== undefined ? [`highest set loading ${fmtPct(s.worstPct)} %`] : []).join(" · ") : " "}</div>
     </div>
@@ -80,8 +90,14 @@ export default function ProjectsPage() {
         <button type="button" onClick={addProject} style={{ background: GREEN }}>+ Project / department</button>
         <button type="button" onClick={() => input.current?.click()} title="Open a project file (.opd-project.json), or drop it on this page" style={{ background: SKY }}>⬆ Open project file</button>
         {real.length > 0 && <button type="button" onClick={() => saveToFile(real, { assumptions, basis })} title="All projects in one file" style={{ background: SKY }}>💾 Save all</button>}
+        {db && <button type="button" onClick={() => void logOut()} title="Ends the session on this computer">Log out</button>}
         <input ref={input} type="file" accept=".json" hidden aria-label="Project file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void readFile(f); }} />
       </div>
+      {db && st.local.length > 0 && <div role="region" aria-label="Projects of this browser" style={{ background: "#FFF4D6", border: "1px solid #E9CF8B", color: "#222", borderRadius: 8, padding: "6px 12px", marginBottom: 6 }}>
+        <b>Only in this browser, not in the database:</b> {st.local.map((p) => `${p.name} (${p.ecrs.map((e) => e.name).join(", ") || "no ECR"})`).join("; ")}.{" "}
+        <button type="button" disabled={copying} onClick={async () => { setCopying(true); try { await copyToDatabase(); } finally { setCopying(false); } }} style={{ background: "#D5EFDD" }}>{copying ? "Copying…" : "Copy to the database"}</button>{" "}
+        <button type="button" onClick={() => saveToFile(st.local, { assumptions, basis }, false)}>💾 Save to a file</button>
+      </div>}
       {st.error && <p role="alert" style={{ background: "#FBE3E1", padding: "4px 10px", borderRadius: 6 }}>{st.error}</p>}
       {note && <p role={note.bad ? "alert" : "status"} style={{ background: note.bad ? "#FBE3E1" : "#E3F6E7", padding: "3px 10px", borderRadius: 6, margin: "0 0 6px" }}>{note.text} <button type="button" onClick={() => setNote(null)}>OK</button></p>}
       {st.ready && real.length === 0 && (
@@ -97,7 +113,7 @@ export default function ProjectsPage() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", background: "#EFEDE4", color: "#222", padding: "3px 9px" }}>
               <b style={{ fontSize: 14.5 }}>🏭 {p.name}</b><small style={{ color: "#555" }}>{[n(p.ecrs.length, "ECR"), n(pm, "PMCC"), n(im, "IMCC"), kva ? `${fmtInt(kva)} kVA` : ""].filter(Boolean).join(" · ")}</small>
               <span style={{ flex: 1 }} />
-              {needsSaving(p) && <button type="button" onClick={() => saveToFile([p], { assumptions, basis })} title="Kept in this browser only until you save a file" style={{ background: "#FFE9B8", padding: "0 8px", fontSize: 12.5 }}>💾 Not saved to a file</button>}
+              {toSave(p) && <button type="button" onClick={() => saveToFile([p], { assumptions, basis })} title="Kept in this browser only until you save a file" style={{ background: "#FFE9B8", padding: "0 8px", fontSize: 12.5 }}>💾 Not saved to a file</button>}
               <button type="button" onClick={() => addEcr(p)} style={{ background: GREEN, padding: "0 8px" }}>+ ECR</button><More name={p.name} items={projectMenu(p)} />
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(255px, 1fr))", gap: 8, padding: 8 }}>
@@ -109,7 +125,7 @@ export default function ProjectsPage() {
       })}
       {find && shown.length === 0 && <p>Nothing found for “{find}”.</p>}
       <p style={{ fontSize: 12.5, color: "#555" }}>
-        Projects are kept in this browser. Clearing the browser data deletes them, so save them to a file; the file also opens on another computer. The design basis is the same for all projects.{" "}
+        {db ? "Projects are stored in the team database and shared with the layout app. Changes are saved by themselves; a project file is an extra backup. " : "Projects are kept in this browser. Clearing the browser data deletes them, so save them to a file; the file also opens on another computer. "}The design basis is the same for all projects.{" "}
         <button type="button" onClick={() => { openPractice(); router.push("/ecr"); }} style={{ padding: "0 8px", fontSize: 12.5, background: "#FFF1C9" }}>🎓 Open the practice project</button> to try the app; it is not counted here.
       </p>
       {ask && <Ask key={ask.title + ask.value} q={ask} close={() => setAsk(null)} />}

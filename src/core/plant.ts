@@ -27,10 +27,13 @@ export interface Ecr {
   feeds: Record<string, [string?, string?]>;
   /** By `trafoKey`. */
   trafos: Record<string, TrafoData>;
+  /** From the database: the department, and what the layout app has for this ECR. Read only. */
+  shared?: { department: string; /** The layout app uses it: it is renamed and removed there. */ layout: boolean; trafos: { tag: string; type: string; rating: string; feeds: string }[] };
 }
-export interface PlantProject { id: string; name: string; /** The practice project with the sample files. */ practice?: boolean; modifiedAt: string; /** When it was last saved to a file. */ savedAt?: string; ecrs: Ecr[] }
+export interface PlantProject { id: string; name: string; /** The practice project with the sample files. */ practice?: boolean; modifiedAt: string; /** In this browser only: a copy was put into the database. */ moved?: boolean; /** When it was last saved to a file. */ savedAt?: string; ecrs: Ecr[] }
 
-export const newKey = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+/** Projects ("j") and ECRs ("e") have the kind of number that the database and the layout app use. */
+export const newKey = (prefix: string) => prefix === "j" || prefix === "e" ? (globalThis.crypto?.randomUUID?.() ?? "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (Math.random() * 16 >> (Number(c) / 4))).toString(16))) : `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 /** First free name: PMCC-01, PMCC-02 ... */
 export function nextTag(prefix: string, used: readonly string[]): string {
   const have = new Set(used.map((u) => u.trim().toLowerCase()));
@@ -54,13 +57,13 @@ export function copyEcr(ecr: Ecr, name = ecr.name): Ecr {
   const ids = new Map([...ecr.pmccs.map((p) => [p.id, newKey("p")] as const), ...ecr.imccs.map((p) => [p.id, newKey("i")] as const)]);
   const id = (x: string) => ids.get(x) ?? x;
   return {
-    ...structuredClone(ecr), id: newKey("e"), name,
+    ...structuredClone(ecr), shared: undefined, id: newKey("e"), name,
     pmccs: ecr.pmccs.map((p) => ({ ...structuredClone(p), id: id(p.id) })), imccs: ecr.imccs.map((p) => ({ ...structuredClone(p), id: id(p.id) })),
     feeds: Object.fromEntries(Object.entries(ecr.feeds).map(([k, v]) => { const at = k.lastIndexOf(":"); return [`${id(k.slice(0, at))}${k.slice(at)}`, v.map((x) => (x ? id(x) : x)) as [string?, string?]]; })),
     trafos: Object.fromEntries(Object.entries(ecr.trafos).map(([k, v]) => { const at = k.indexOf("|"); return [`${id(k.slice(0, at))}${k.slice(at)}`, { ...v }]; })),
   };
 }
-export const copyProject = (p: PlantProject, name: string): PlantProject => ({ ...p, practice: undefined, savedAt: undefined, id: newKey("j"), name, modifiedAt: new Date().toISOString(), ecrs: p.ecrs.map((e) => copyEcr(e)) });
+export const copyProject = (p: PlantProject, name: string): PlantProject => ({ ...p, practice: undefined, moved: undefined, savedAt: undefined, id: newKey("j"), name, modifiedAt: new Date().toISOString(), ecrs: p.ecrs.map((e) => copyEcr(e)) });
 
 /** Takes a panel out of an ECR, with the feeds and transformer data that belong to it. */
 export function takePanel(ecr: Ecr, id: string): Ecr {
