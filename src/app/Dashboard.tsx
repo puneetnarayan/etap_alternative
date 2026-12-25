@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { feederSchedule, fmtInt, fmtPct } from "@/core";
+import LoadListZones from "./LoadListZones";
 import { useShell } from "./AppShell";
 
 const card = { background: "#fff", border: "1px solid #E1E0D9", borderRadius: 10, padding: 12, boxShadow: "0 1px 3px rgba(0,0,0,.06)" };
@@ -56,6 +57,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
           </Link>
         ))}
       </div>
+      <LoadListZones />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginBottom: 10 }}>
         {kpi("Transformer sets", m ? String(sets.length) : "—", m ? `${m.transformers} × ${fmtInt(m.ratingKva)} kVA` : "add a load list")}
         {kpi("Worst set loading", worst !== undefined ? `${fmtPct(worst)} %` : "—", "load of the set / its capacity")}

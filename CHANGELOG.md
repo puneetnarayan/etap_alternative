@@ -18,6 +18,8 @@
   ports, rounded up, per transformer set and per IMCC; ports and spare share are on the Design basis page.
 - **IMCC incomers in the PMCC are checked:** the IMCC page shows the PMCC bus and breaker of both incomers of every IMCC, and warns when one is missing or when
   both are on the same bus.
+- **Separate boxes for the PMCC and IMCC load list** on the Home and Load list pages, with the column headers in colour: required, optional, found, missing. The
+  box decides which list it is, so any file name works. A PMCC file that cannot be read no longer replaces the list in use.
 - Table rows are lower (21 px instead of 29 px).
 - **More room for the work:** ☰ in the top bar shows the sidebar when you point at it, and 📌 pins or unpins it (kept in this browser; the SLD editor has its
   own setting). The icon-only sidebar is gone. The page name and status moved into the top bar, which stays in view. The load list has one toolbar line,

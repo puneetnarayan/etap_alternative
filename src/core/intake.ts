@@ -1,6 +1,9 @@
+import { loadColumns, type LoadColumn } from "./transformer-sizing";
+
 /**
  * Which uploaded file is which: the file name starts with PMCC (PMCC load list) or IMCC (IMCC load list), any case,
- * after optional spaces. Several files may be dropped at once into either drop zone; each goes to its own logic.
+ * after optional spaces. Several files may be dropped at once into the sidebar box; each goes to its own logic. In the separate
+ * PMCC and IMCC zones the zone decides, whatever the file name.
  */
 export type FileKind = "PMCC" | "IMCC";
 
@@ -31,4 +34,17 @@ export function planIntake(names: readonly string[]): IntakePlan {
   }
   const ok = errors.length === 0;
   return { pmcc: ok ? idx.PMCC?.[0] : undefined, imcc: ok ? idx.IMCC?.[0] : undefined, errors, needsConfirmation: ok && idx.PMCC !== undefined && idx.IMCC !== undefined };
+}
+
+export interface HeaderCheck { id: LoadColumn; label: string; required: boolean; found: boolean }
+
+/** The column headers of a load list in the order of the sample files, and which of them a sheet has. */
+export function checkHeaders(kind: "pmcc" | "imcc", sheet?: readonly (readonly unknown[])[]): HeaderCheck[] {
+  const header = sheet?.find((r) => r.some((c) => String(c ?? "").trim() !== "")) ?? [];
+  const at = loadColumns(header as never);
+  const col = (id: LoadColumn, label: string, required: boolean): HeaderCheck => ({ id, label, required, found: at[id] !== undefined });
+  return [
+    col("description", "Description", true), col("status", "W/S", kind === "imcc"), col("type", "Type", true), // an IMCC load without W/S is not counted
+    col("amps", "Amps (A)", true), col("kw", "kW", true), col("voltage", "Voltage (V)", true), col("group", "Duty group", false), // both current columns have to be there; a row needs one value
+  ];
 }

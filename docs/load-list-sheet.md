@@ -24,3 +24,7 @@ in the browser; "Download Excel" gives a file that can be uploaded again.
 Download the list, change it in Excel, save, and drop the file on the table (`compareLists` in `src/core/list-compare.ts`). The file takes the place of the list
 as one undo step. Rows are matched by tag, then by equal values, then by description, then by position, so inserted, removed or moved rows do not make other
 rows look changed. A file whose name says it belongs to the other list, or without the required columns, is refused and nothing changes.
+
+## Boxes for the files (`src/app/LoadListZones.tsx`)
+
+One box for the PMCC and one for the IMCC list, on Home (all views) and on the Load list page (button ⬆ when a list is open). The headers come from `checkHeaders` in `src/core/intake.ts`: orange = required, white = optional, green = found, red = missing. The box decides which list a file is; a file whose name says the other list is asked about first. A file without a required column is refused and the list in use stays; an IMCC file without W/S is loaded, with a warning. The box in the sidebar still goes by the file name.

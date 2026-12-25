@@ -7,6 +7,7 @@ import {
   removeColumn, removeRows, renameColumn, rowDefaults, setCells, severalLoads, type ColumnDefs, type ListChanges, type ListKind, type LoadValues, type Several,
 } from "@/core";
 import { useShell } from "../AppShell";
+import LoadListZones from "../LoadListZones";
 import { Tabs, useTab } from "../chrome";
 import { downloadList } from "../downloadList";
 import SheetGrid, { type GridColumn, type GridEdit, type GridLine } from "../grid/SheetGrid";
@@ -33,9 +34,10 @@ export default function LoadListPage() {
       <h1 style={{ position: "absolute", width: 1, height: 1, margin: 0, overflow: "hidden", clipPath: "inset(50%)" }}>Load list</h1>{/* the top bar shows it */}
       {list.raw ? <ListSheet key={kind} kind={kind} list={list} tabs={tabs} marks={marks[kind] ?? null} setMarks={(m) => setMarks((o) => ({ ...o, [kind]: m }))} /> : (
         <div style={{ minHeight: "60vh" }} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
-          onDrop={(e) => { const f = e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); void intake([classifyFile(f.name) ? f : new File([f], `${kind.toUpperCase()}_${f.name}`)]); }}>
+          onDrop={(e) => { const f = e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); void intake(Array.from(e.dataTransfer.files), { as: kind }); }}>
           {tabs}
-          <p>No {kind.toUpperCase()} load list yet. Drop an Excel file here, or type the list.</p>
+          <p>No {kind.toUpperCase()} load list yet. Drop an Excel file in its box, or type the list.</p>
+          <LoadListZones />
           <button type="button" onClick={() => startList(kind)} style={{ background: "#D5EFDD" }}>Start an empty list</button>
         </div>
       )}
@@ -60,6 +62,7 @@ function ListSheet({ kind, list: edit, tabs, marks, setMarks }: { kind: ListKind
   const [onlyFlagged, setOnlyFlagged] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [split, setSplit] = useState(true);
+  const [zones, setZones] = useState(false);
   useEffect(() => { try { setSplit(localStorage.getItem("opd:load-list-split") !== "0"); } catch { /* default */ } }, []);
   const keepSplit = (on: boolean) => { setSplit(on); try { localStorage.setItem("opd:load-list-split", on ? "1" : "0"); } catch { /* ignore */ } };
 
@@ -150,7 +153,7 @@ function ListSheet({ kind, list: edit, tabs, marks, setMarks }: { kind: ListKind
         {btn(picked.length > 1 ? `Copy ${picked.length} rows` : "Copy row", () => { shift((r) => (r > Math.max(...picked) ? r + picked.length : r)); list.change(copyRows(sheet, kind, picked)); setGoTo({ row: Math.max(...picked) + 1 }); }, { off: !picked.length, tip: "Copies below, without the tag" })}
         {btn(picked.length > 1 ? `Remove ${picked.length} rows` : "Remove row", () => { shift((r) => (picked.includes(r) ? 0 : r - picked.filter((x) => x < r).length)); list.change(removeRows(sheet, new Set(picked))); }, { off: !picked.length, bg: "#FBE3E1" })}
         {btn("↶", list.undo, { off: !list.canUndo, name: "Undo", tip: "Undo (Ctrl+Z)" })}{btn("↷", list.redo, { off: !list.canRedo, name: "Redo", tip: "Redo (Ctrl+Y)" })}
-        <div className="quick" style={{ position: "relative", flex: "1 1 100px", minWidth: 0 }}>
+        <div className="quick" style={{ position: "relative", flex: "1 1 80px", minWidth: 0 }}>
           <input id="quick" aria-label="Quick entry" value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addQuick(); }} placeholder={`Quick entry: ${pmcc ? "CEP-01, Condensate pump, 90, DOL, W" : "Condensate pump, 7.5, DOL, W"}`} title="Type a load in one line, with commas between the values, and press Enter" style={{ width: "100%", boxSizing: "border-box", padding: "2px 8px" }} />
           <p aria-live="polite" style={{ position: "absolute", left: 0, top: "100%", zIndex: 6, margin: "2px 0 0", width: "max-content", maxWidth: "min(620px, 90vw)", boxSizing: "border-box", background: "#F3FBF5", border: "1px solid #b9d9c4", borderRadius: 6, boxShadow: "0 4px 12px rgba(0,0,0,.15)", padding: "4px 8px", fontSize: 13, color: q.problem ? BAD : "#3f6b4d" }}>
           {q.values ? <>Enter adds: <b>{q.values.description}</b>{q.values.tag && ` (${q.values.tag})`} · {q.values.type === "VFD" ? "Motor on VFD" : q.values.type === "Feeder" ? "Feeder" : "Motor"}{q.values.starter && ` ${q.values.starter}`}{q.values.kw !== undefined && ` · ${q.values.kw} kW`}{q.values.amps !== undefined && ` · ${q.values.amps} A`} · {q.values.voltageV} V · {q.values.status === "S" ? "Standby" : "Working"}</>
@@ -159,9 +162,11 @@ function ListSheet({ kind, list: edit, tabs, marks, setMarks }: { kind: ListKind
         </div>
         {(toCheck > 0 || onlyFlagged) && <button type="button" aria-pressed={onlyFlagged} onClick={() => setOnlyFlagged(!onlyFlagged)} title="Show only the rows with something to check" style={{ background: onlyFlagged ? "#E08A2E" : "#FFF1CC", color: onlyFlagged ? "#fff" : undefined }}>{toCheck} to check</button>}
         <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find" aria-label="Find in the list" style={{ width: 84, padding: "2px 8px" }} />
+        <button type="button" aria-pressed={zones} aria-label="Load a file" title="Shows the drop boxes for the PMCC and the IMCC list, to load another file" onClick={() => setZones(!zones)} style={{ background: zones ? "#8FD6A0" : undefined }}>⬆</button>
         {btn("⬇ Excel", () => void downloadList(kind, list.raw!), { name: "Download Excel", tip: "Download Excel: the list with its dropdowns. Change it in Excel, save it, and drop the file on the table: the changes are marked" })}
         {<span role="group" aria-label="Show" style={{ display: "inline-flex", gap: 4 }}>{([[false, "Sheet only"], [true, "Sheet + SLD"]] as const).map(([on, t]) => <button key={t} type="button" aria-pressed={split === on} onClick={() => keepSplit(on)} style={{ borderRadius: 14, background: split === on ? "#B5EAD7" : "#F3F3F1" }}>{t}</button>)}</span>}
       </div>
+      {zones && <LoadListZones />}
       {fileNote && <div role={fileNote.bad ? "alert" : "status"} className="ll-bar" style={{ background: fileNote.bad ? "#FBE3E1" : "#EEF4FB" }}><span>{fileNote.text}</span><button type="button" onClick={() => setFileNote(null)}>OK</button></div>}
       {marks && (
         <div role="status" className="ll-bar" style={{ background: "#E3F6E7" }}>
