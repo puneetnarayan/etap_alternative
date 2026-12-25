@@ -142,6 +142,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
     `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA} A = metering (class ${model.basis.ct.meteringClass}) / protection (class ${model.basis.ct.protectionClass}); MPR = motor protection relay on PROFINET (on VFD feeders and other feeders it only measures current and sends it to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.`,
     "Symbols (IEC 60617 style): circuit-breaker = switch with a cross; contactor (KM) = switch with an arc; CT = circle on the conductor; relay = rectangle, I> overcurrent measuring (MPR); M = motor; two circles = transformer.",
     "Dashed line beside a cable leg = spare run provision in the outgoing panel (no cable connected). Cable sizes: to be sized.",
+    "Ethernet (PROFINET): the MPRs are on the relay switches; the incomer and bus coupler ACBs and the MFMs are on a separate switch, one per set.",
   ];
   legend.forEach((t, i) => { g += text(34, ly + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
   const label = `Single-line diagram of set ${set.index}: ${set.sections.length} transformers of ${fmt(model.ratingKva)} kVA feed ${set.sections.length} bus sections; each feeder shows breaker, CT ratio and description.`;

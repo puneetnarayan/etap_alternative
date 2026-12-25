@@ -11,7 +11,7 @@ export interface MatrixCol {
   cats: string[];
   spec?: string;
   rating?: number;
-  /** Counted per transformer set, not per bus section (PROFINET switches). */
+  /** Counted per transformer set, not per bus section (Ethernet switches). */
   perSet?: boolean;
 }
 export interface MatrixRow {
@@ -51,6 +51,7 @@ export function boqMatrixTables(model: SldModel, lines: EquipmentLine[]): Matrix
     ...uniq(lines.filter((l) => l.category === "Starter"), (l) => l.spec).map((l) => ({ group: "Starter", header: l.spec, cats: ["Starter"], spec: l.spec })),
     ...(lines.some((l) => l.category === "VFD") ? [{ group: "VFD", header: "VFD", cats: ["VFD"], spec: "VFD" }] : []),
     ...(lines.some((l) => l.category === "PROFINET switch") ? [{ group: "PROFINET switch", header: "PROFINET switch (per set)", cats: ["PROFINET switch"], perSet: true }] : []),
+    ...(lines.some((l) => l.category === "ACB / MFM switch") ? [{ group: "ACB / MFM switch", header: "ACB / MFM switch (per set)", cats: ["ACB / MFM switch"], perSet: true }] : []),
   ];
 
   const build = (title: string, cols: MatrixCol[], withTotal: boolean, withCouplers: boolean): MatrixTable | null => {
@@ -76,6 +77,6 @@ export function boqMatrixTables(model: SldModel, lines: EquipmentLine[]): Matrix
     build("1. Outgoing feeder breakers (type and rating)", breakerCols, true, false),
     build("2. Current transformers (primary rating; incomer, bus coupler and outgoing feeders)", ctCols, true, true),
     build("3. Transformers, incomer ACBs and bus coupler ACBs", mainCols, false, true),
-    build("4. Relays, starters, VFDs and PROFINET switches (no total: different items)", unitCols, false, false),
+    build("4. Relays, starters, VFDs and Ethernet switches (no total: different items)", unitCols, false, false),
   ].filter((t): t is MatrixTable => t !== null);
 }

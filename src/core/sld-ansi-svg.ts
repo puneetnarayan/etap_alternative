@@ -194,7 +194,7 @@ export function renderSetAnsiSvg(model: SldModel, set: SldSet, opts: DrawOptions
   if (stubR) g += coupler(first, end + GAP / 2, set.sections[first + 1].name);
 
   const legend = [
-    `${TBP} = to be provided. Square = breaker (double arrows: draw-out); MPR = motor protection relay on PROFINET; TM = thermal-magnetic, LSIG = electronic release; DOL, Y-D, SS = starter; dashed feeder = standby, not counted.`,
+    `${TBP} = to be provided. Square = breaker (double arrows: draw-out); MPR = motor protection relay on PROFINET (ACBs and MFMs: separate switch); TM = thermal-magnetic, LSIG = electronic release; DOL, Y-D, SS = starter; dashed feeder = standby, not counted.`,
     "50/51 phase overcurrent; 50G earth fault; 51N neutral overcurrent; 87 differential; 86 lockout, trips the HV breaker and the LV incomer ACB. Dashed red = trip.",
     "Relay functions and winding connection: as agreed for the preliminary design. Relay settings are not covered.",
   ];

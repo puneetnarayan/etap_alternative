@@ -188,7 +188,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
   pr++;
   panel.getCell(pr, 1).value = "Per set: incomers, bus couplers, transformers"; panel.getCell(pr, 1).font = { name: "Calibri", bold: true, size: 12 };
   pr++;
-  ["Set", "", "Transformers", "Incomer ACBs", "Bus coupler ACBs", "Incomer / coupler CTs", "PROFINET switches"].forEach((h, i) => { const c = panel.getCell(pr, i + 1); c.value = h; cell(c, ORANGE, true); });
+  ["Set", "", "Transformers", "Incomer ACBs", "Bus coupler ACBs", "Incomer / coupler CTs", "PROFINET switches", "ACB / MFM switches"].forEach((h, i) => { const c = panel.getCell(pr, i + 1); c.value = h; cell(c, ORANGE, true); });
   pr++;
   for (const set of model.sets) {
     const mine = lines.filter((l) => l.set === set.index);
@@ -199,7 +199,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
     const items: [string, number][] = [
       [fs("Transformer"), n("Transformer")], [fs("Incomer ACB"), n("Incomer ACB")], [fs("Bus coupler ACB"), n("Bus coupler ACB")],
       [`SUMIFS(${R("H")},${R("A")},$A${pr},${R("E")},"CT",${R("D")},"Incomer*")+SUMIFS(${R("H")},${R("A")},$A${pr},${R("E")},"CT",${R("D")},"Bus coupler*")`, ctN],
-      [fs("PROFINET switch"), n("PROFINET switch")],
+      [fs("PROFINET switch"), n("PROFINET switch")], [fs("ACB / MFM switch"), n("ACB / MFM switch")],
     ];
     items.forEach(([formula, result], i) => { const c = panel.getCell(pr, 3 + i); c.value = { formula, result }; cell(c, CALC, false, "0"); });
     pr++;
@@ -213,7 +213,7 @@ export function buildEquipmentWorkbook(model: SldModel, a: MccAssumptions = DEFA
   const bs = model.basis;
   const sw: [string, number | { formula: string; result: number }, string][] = [
     ["PROFINET switch: ports", bs.profinetSwitch.ports, "Switch size (user: 24 ports, filled fully; no uplink ports)"],
-    ["PROFINET switch: spare ports (%)", bs.profinetSwitch.sparePct, "Spare ports = this share of the relays of the set, rounded up (user: 15 %)"],
+    ["PROFINET switch: spare ports (%)", bs.profinetSwitch.sparePct, "Spare ports = this share of the relays of the set, rounded up (user: 15 %). The ACBs and MFMs have a separate switch, one per set"],
   ];
   sw.forEach(([k, v, n], i) => {
     const r = 5 + i;

@@ -55,6 +55,9 @@ describe("panel schedule, equipment schedule and BOQ", () => {
     const relays = qty(l, "Relay");
     expect(relays).toBe(5);
     expect(qty(l, "PROFINET switch")).toBe(m.sets.length * 1); // 5 relays + 1 spare in the one set: 1 switch
+    const acb = l.filter((x) => x.category === "ACB / MFM switch"); // separate: not in the relay count
+    expect(acb.map((x) => [x.set, x.qty])).toEqual(m.sets.map((x) => [x.index, 1]));
+    expect(acb[0].note).toContain(`${m.sets[0].sections.length} incomer and ${m.sets[0].couplers.length} bus coupler ACB`);
     const wb = buildEquipmentWorkbook(m);
     const das = wb.getWorksheet("Design assumptions")!;
     expect(das.getCell("B5").value).toBe(24); expect(das.getCell("B6").value).toBe(15);
@@ -109,7 +112,7 @@ describe("panel schedule, equipment schedule and BOQ", () => {
     expect(rows.find((r) => r[0] === "Set 1 total")).toBeTruthy();
     expect(rows.find((r) => r[0] === "All sets")).toBeTruthy();
     // tables 2 to 4 exist
-    for (const h of ["2. Current transformers (primary rating; incomer, bus coupler and outgoing feeders)", "3. Transformers, incomer ACBs and bus coupler ACBs", "4. Relays, starters, VFDs and PROFINET switches (no total: different items)"]) expect(find(h)).toBeGreaterThan(t1);
+    for (const h of ["2. Current transformers (primary rating; incomer, bus coupler and outgoing feeders)", "3. Transformers, incomer ACBs and bus coupler ACBs", "4. Relays, starters, VFDs and Ethernet switches (no total: different items)"]) expect(find(h)).toBeGreaterThan(t1);
   });
 
   it("panel schedule per section and the file opens with the expected sheets", async () => {
