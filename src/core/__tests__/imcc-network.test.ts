@@ -9,9 +9,9 @@ const one = (n: number) => designImccs(parseImccLoadList(list(n)).loads).imccs[0
 
 describe("CT, MPR and Ethernet switches of an IMCC", () => {
   it("one MPR for every feeder, standby and spare too; 24 ports with 15 % spare; ACBs on a separate switch", () => {
-    expect(imccNetwork(one(20))).toEqual({ relays: 20, sparePorts: 3, portsPerSwitch: 24, relaySwitches: 1, acbs: 3, mfms: 22, mfmSparePorts: 5, mfmPortsPerSwitch: 24, acbMfmSwitches: 2 }); // 22 + 5 = 27 ports
-    expect(imccNetwork(one(18)).acbMfmSwitches).toBe(1); // 20 + 4 = 24 ports, exactly one switch
-    expect(imccNetwork(one(19)).acbMfmSwitches).toBe(2); // 21 + 5 = 26
+    expect(imccNetwork(one(20))).toEqual({ relays: 20, sparePorts: 3, portsPerSwitch: 24, relaySwitches: 1, acbs: 3, mfms: 22, mfmSparePorts: 5, mfmPortsPerSwitch: 24, acbMfmSwitches: 2 }); // 22 + 3 ACBs + 5 = 30 ports
+    expect(imccNetwork(one(15)).acbMfmSwitches).toBe(1); // 17 + 3 + 4 = 24 ports, exactly one switch
+    expect(imccNetwork(one(16)).acbMfmSwitches).toBe(2); // 18 + 3 + 5 = 26
     expect(imccNetwork(one(21)).relaySwitches).toBe(2); // 21 + 4 = 25 ports
     expect(imccNetwork(one(21), sanitizeDesignBasis({ profinetSwitch: { ports: 48, sparePct: 15 } })).relaySwitches).toBe(1);
   });
@@ -35,7 +35,7 @@ describe("CT, MPR and Ethernet switches of an IMCC", () => {
     const ws = wb.getWorksheet("CT, MPR and switches")!;
     expect(ws.getRow(10).getCell(2).value).toBe(21);
     expect((ws.getRow(10).getCell(5).value as { result: number }).result).toBe(2);
-    expect((ws.getRow(10).getCell(7).value as { result: number }).result).toBe(2);
+    expect((ws.getRow(10).getCell(8).value as { result: number }).result).toBe(2);
     expect(ws.getRow(14).getCell(6).value).toBe("150/1/1");
   });
 });

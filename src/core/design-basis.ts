@@ -32,7 +32,7 @@ export const DESIGN_BASIS = {
   ct: { meteringSecondaryA: 1, protectionSecondaryA: 1, meteringClass: "0.5", protectionClass: "5P20" },
   /** PROFINET switches (user): 24-port switches filled fully; spare = 15 % of the relays, rounded up; no uplink ports (not required, user); counted per transformer set. */
   profinetSwitch: { ports: 24, sparePct: 15 },
-  /** Separate Ethernet switches for the ACBs and MFMs (user): (incomers + outgoings + 20 %) / 24 ports, rounded up; one MFM per incomer and per outgoing. */
+  /** Separate Ethernet switches for the ACBs and MFMs (user): (MFMs + ACBs + 20 %) / 24 ports, rounded up; one MFM per incomer and per outgoing, one port per incomer and bus coupler ACB. */
   acbMfmSwitch: { ports: 24, sparePct: 20 },
   /** Spare cable runs provided in the outgoing panel in addition to the calculated runs (no cable connected). */
   spareRuns: 1,
@@ -127,9 +127,9 @@ export function profinetSwitches(relays: number, b: DesignBasisSettings = DEFAUL
   return relays > 0 ? Math.ceil((relays + profinetSparePorts(relays, b)) / b.profinetSwitch.ports) : 0;
 }
 
-/** Separate switches for the ACBs and MFMs, for a number of MFMs (= incomers + outgoings): spare ports rounded up, then switches rounded up. */
-export function acbMfmSwitches(mfms: number, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): { sparePorts: number; switches: number } {
-  if (mfms <= 0) return { sparePorts: 0, switches: 0 };
-  const sparePorts = Math.max(0, Math.ceil((mfms * b.acbMfmSwitch.sparePct) / 100 - 1e-9));
-  return { sparePorts, switches: Math.ceil((mfms + sparePorts) / b.acbMfmSwitch.ports) };
+/** Separate switches for the ACBs and MFMs, for a number of devices (MFMs + incomer and bus coupler ACBs): spare ports rounded up, then switches rounded up. */
+export function acbMfmSwitches(devices: number, b: DesignBasisSettings = DEFAULT_DESIGN_BASIS): { sparePorts: number; switches: number } {
+  if (devices <= 0) return { sparePorts: 0, switches: 0 };
+  const sparePorts = Math.max(0, Math.ceil((devices * b.acbMfmSwitch.sparePct) / 100 - 1e-9));
+  return { sparePorts, switches: Math.ceil((devices + sparePorts) / b.acbMfmSwitch.ports) };
 }

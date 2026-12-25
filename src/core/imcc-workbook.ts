@@ -52,7 +52,7 @@ export function buildImccWorkbook(set: ImccDesignSet, a: MccAssumptions = DEFAUL
 
 /** Ethernet switches per IMCC, and the CT and MPR of every feeder. */
 function buildNetwork(ws: ExcelJS.Worksheet, set: ImccDesignSet, b: DesignBasisSettings) {
-  [12, 14, 46, 14, 16, 18, 34, 38].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  [12, 14, 46, 14, 16, 18, 34, 38, 34].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
   const put = (r: number, vals: unknown[], head = false) => vals.forEach((v, i) => {
     const c = ws.getCell(r, i + 1); c.value = v as ExcelJS.CellValue; c.font = F({ bold: head }); c.border = BORDER;
     c.alignment = { vertical: "middle", wrapText: true, horizontal: i === 2 && !head ? "left" : "center" }; if (head) c.fill = fill(HEADER);
@@ -62,18 +62,18 @@ function buildNetwork(ws: ExcelJS.Worksheet, set: ImccDesignSet, b: DesignBasisS
   ws.getCell("A4").value = "Ports per switch"; ws.getCell("D4").value = b.profinetSwitch.ports;
   ws.getCell("A5").value = "Spare ports (part of the MPRs)"; ws.getCell("D5").value = b.profinetSwitch.sparePct / 100; ws.getCell("D5").numFmt = "0%";
   ws.getCell("A6").value = "Ports per ACB / MFM switch"; ws.getCell("D6").value = b.acbMfmSwitch.ports;
-  ws.getCell("A7").value = "Spare ports (part of the MFMs)"; ws.getCell("D7").value = b.acbMfmSwitch.sparePct / 100; ws.getCell("D7").numFmt = "0%";
+  ws.getCell("A7").value = "Spare ports (part of the MFMs and ACBs)"; ws.getCell("D7").value = b.acbMfmSwitch.sparePct / 100; ws.getCell("D7").numFmt = "0%";
   for (const a of ["A4", "A5", "A6", "A7"]) ws.getCell(a).font = F({ bold: true });
   for (const a of ["D4", "D5", "D6", "D7"]) { ws.getCell(a).fill = fill("FFFFF2CC"); ws.getCell(a).border = BORDER; ws.getCell(a).font = F(); }
   let r = 9;
-  put(r++, ["IMCC", "MPRs", "Spare ports", "Ports needed", "Relay switches", "MFMs (incomers + outgoings)", "Separate switches for ACBs and MFMs", "Note"], true);
+  put(r++, ["IMCC", "MPRs", "Spare ports", "Ports needed", "Relay switches", "MFMs (incomers + outgoings)", "ACBs (incomers + bus coupler)", "Separate switches for ACBs and MFMs", "Note"], true);
   const s1 = r;
   for (const m of set.imccs) {
     const n = imccNetwork(m, b);
-    put(r, [m.tag, n.relays, { formula: `ROUNDUP(ROUND(B${r}*$D$5,6),0)`, result: n.sparePorts }, { formula: `B${r}+C${r}`, result: n.relays + n.sparePorts }, { formula: `ROUNDUP(D${r}/$D$4,0)`, result: n.relaySwitches }, { formula: `B${r}+2`, result: n.mfms }, { formula: `ROUNDUP((F${r}+ROUNDUP(ROUND(F${r}*$D$7,6),0))/$D$6,0)`, result: n.acbMfmSwitches }, `2 incomers + ${n.relays} outgoings; the ${n.acbs} ACBs use spare or free ports`]);
+    put(r, [m.tag, n.relays, { formula: `ROUNDUP(ROUND(B${r}*$D$5,6),0)`, result: n.sparePorts }, { formula: `B${r}+C${r}`, result: n.relays + n.sparePorts }, { formula: `ROUNDUP(D${r}/$D$4,0)`, result: n.relaySwitches }, { formula: `B${r}+2`, result: n.mfms }, n.acbs, { formula: `ROUNDUP((F${r}+G${r}+ROUNDUP(ROUND((F${r}+G${r})*$D$7,6),0))/$D$6,0)`, result: n.acbMfmSwitches }, `2 incomers + ${n.relays} outgoings; ${n.mfmSparePorts} spare ports`]);
     r++;
   }
-  if (set.imccs.length) { put(r, ["Total", ...["B", "C", "D", "E", "F", "G"].map((c) => ({ formula: `SUM(${c}${s1}:${c}${r - 1})` })), ""]); for (let i = 1; i <= 8; i++) ws.getCell(r, i).font = F({ bold: true }); r++; }
+  if (set.imccs.length) { put(r, ["Total", ...["B", "C", "D", "E", "F", "G", "H"].map((c) => ({ formula: `SUM(${c}${s1}:${c}${r - 1})` })), ""]); for (let i = 1; i <= 9; i++) ws.getCell(r, i).font = F({ bold: true }); r++; }
   r++;
   put(r++, ["IMCC", "Feeder", "Description", "Status", "Breaker", `CT ratio (A)`, "Relay", "Use of the relay"], true);
   for (const m of set.imccs) m.bus.loads.forEach((x, i) => {
