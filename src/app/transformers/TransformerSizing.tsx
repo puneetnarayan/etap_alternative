@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, STANDARD_RATINGS_KVA, ratingsForVoltage, type MccFeeder, TRANSFORMER_OPTIONS, buildReportBlob, displayCombos, parseLoadSheet, layoutText, transformerWise,
-  sizeTransformers,
   REPORT_COLORS, failureReason, fmtInt, fmtPct, fmtPf, kindColor,
   type Candidate, type ComboResult, type RawLoadRow, type SizingOptions, type SizingResult,
 } from "@/core";
 import { useShell } from "../AppShell";
 import { saveSizing } from "../sizingStore";
+import { sizeCached } from "../sizeCached";
 import { Tabs, useTab } from "../chrome";
 
 // Tables follow the Excel report: light orange headers, thin borders, numbers and percentages centred,
@@ -158,9 +158,9 @@ export default function TransformerSizing() {
   // maximum number of transformers, find what would (any standard rating).
   const runs = useMemo(
     () => (rows ? selected.map((tx) => {
-      const result = sizeTransformers(rows, tx.secondaryV, opts);
+      const result = sizeCached(rows, tx.secondaryV, opts);
       const alternative = result.loads.length > 0 && !result.recommended
-        ? sizeTransformers(rows, tx.secondaryV, { ...opts, ratingsKva: STANDARD_RATINGS_KVA }).recommended
+        ? sizeCached(rows, tx.secondaryV, { ...opts, ratingsKva: STANDARD_RATINGS_KVA }).recommended
         : undefined;
       return { tx, result, alternative };
     }) : []),

@@ -3,14 +3,15 @@
 Open-source electrical network design for **industrial plants**, **IEC** conventions, hosted on Vercel.
 Early-stage: this is an independent project, not affiliated with ETAP.
 
-## Status: Phase 1 – Foundation
+## Status
 
-- `src/core/schema.ts` – network data model (zod). Units: kV, kW/kVAr/MVA, km, ohm/km, A.
-- `src/core/library.ts` – equipment library with a `source` tag per entry. **The bundled entries are illustrative placeholders, not standard or datasheet data.**
-- `src/core/topology.ts` – switch-aware island detection.
-- `src/core/validate.ts` – model validation (ids, references, voltage levels, sources, islands).
-- `src/core/io.ts` – project JSON parse/serialize.
-- `src/app` – minimal Next.js page (deployable to Vercel as-is).
+Working today: transformer sizing, MCC list and breaker selection, IMCC design, BOM, generated single-line diagrams and schedules, all from an Excel
+load list. In progress: an SLD editor with saved projects (Phase 1 of the roadmap below). All results are preliminary until an engineer has checked them.
+
+- `src/core` holds the engineering logic (pure functions, no screens), `src/app` the pages.
+- `src/core/library.ts` entries are **illustrative placeholders, not standard or datasheet data.**
+- Every pull request runs the type check, the tests and the build (`.github/workflows/ci.yml`).
+- Changes are listed in `CHANGELOG.md`, pending engineering questions in `OPEN_ITEMS.md`.
 
 ```
 npm install
@@ -28,13 +29,17 @@ npm run dev
 
 ## Roadmap
 
-1. **Foundation** (this phase)
-2. Solver: load flow via an existing permissively-licensed solver (candidate: pandapower; verify licence and Vercel bundle limits) plus load schedule
-3. Single-line diagram editor
-4. Cable sizing / voltage drop (IEC), loading checks, motor starting
-5. Reports, scenarios, import/export
+1. SLD editor, project saving and symbol library
+2. Equipment properties and data management
+3. Connectivity: tracing and checks
+4. Switchboard templates
+5. Schedules and reports from the drawing
+6. Excel import/export and automatic SLD
+7. Revisions and engineering checks
+8. Advanced automation; preparation for studies
 
-Deferred: fault level, power generation, protection grading (and arc flash, which depends on fault levels).
+Not in the present scope: fault level, load flow, protection coordination, arc flash, motor-starting and other network calculations.
+(The existing load flow page is a preview on a built-in sample and stays as it is.)
 
 ## Licence
 

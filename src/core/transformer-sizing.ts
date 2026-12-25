@@ -607,34 +607,45 @@ export function distributeLoads(
   for (const l of items) if (groupKey(l.group)) groupSize.set(groupKey(l.group), (groupSize.get(groupKey(l.group)) ?? 0) + 1);
 
   const buckets: number[][] = Array.from({ length: count }, () => []); // item indices
-  const kvaOf = (i: number) => buckets[i].reduce((a, x) => a + items[x].kva, 0);
-  const setKva = (si: number) => buckets.reduce((a, bk, i) => (setOf[i] === si ? a + bk.reduce((y, x) => y + items[x].kva, 0) : a), 0);
+  // Running total of each section: adding them up again for every comparison made long load lists very slow.
+  const bucketKva = Array<number>(count).fill(0);
+  const sectionsOf: number[][] = sets.map(() => []);
+  setOf.forEach((si, i) => sectionsOf[si].push(i));
+  /** How full each set is, relative to what it can carry. */
+  const setFill = Array<number>(sets.length).fill(0);
+  const put = (i: number, idx: number) => {
+    buckets[i].push(idx);
+    bucketKva[i] += items[idx].kva;
+    const si = setOf[i];
+    setFill[si] = sectionsOf[si].reduce((a, j) => a + bucketKva[j], 0) / fillCap[si];
+  };
   // Fill the set that is emptiest relative to what it can carry, then its least-loaded section.
   const better = (i: number, j: number) => {
-    const fi = setKva(setOf[i]) / fillCap[setOf[i]];
-    const fj = setKva(setOf[j]) / fillCap[setOf[j]];
+    const fi = setFill[setOf[i]];
+    const fj = setFill[setOf[j]];
     if (Math.abs(fi - fj) > 1e-12) return fi < fj;
-    return kvaOf(i) < kvaOf(j);
+    return bucketKva[i] < bucketKva[j];
   };
+  const everySection = buckets.map((_, i) => i);
   const usedByGroup = new Map<string, Set<number>>();
   const notes: string[] = [];
 
   const locked = items.map((l) => fixed.has(l));
-  items.forEach((l, idx) => { if (locked[idx]) buckets[fixed.get(l)!].push(idx); });
+  items.forEach((l, idx) => { if (locked[idx]) put(fixed.get(l)!, idx); });
 
   items.forEach((load, idx) => {
     if (locked[idx]) return;
     const key = groupKey(load.group);
     const used = key ? (usedByGroup.get(key) ?? new Set<number>()) : new Set<number>();
-    let candidates = buckets.map((_, i) => i).filter((i) => !used.has(i));
+    let candidates = used.size === 0 ? everySection : everySection.filter((i) => !used.has(i));
     if (candidates.length === 0) {
-      candidates = buckets.map((_, i) => i);
+      candidates = everySection;
       notes.push(
         `Group "${load.group}" has more loads than the ${count} transformers, so "${load.description || `row ${load.rowNumber}`}" shares a section with another member.`,
       );
     }
     const target = candidates.reduce((best, i) => (better(i, best) ? i : best), candidates[0]);
-    buckets[target].push(idx);
+    put(target, idx);
     if (key) usedByGroup.set(key, used.add(target));
   });
 

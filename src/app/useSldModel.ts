@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, buildSld, parseLoadSheet, sizeTransformers, type SizingOptions, type SldModel } from "@/core";
+import { DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, buildSld, parseLoadSheet, type SizingOptions, type SldModel } from "@/core";
 import type { MccAssumptions } from "@/core/mcc-breaker";
 import type { DesignBasisSettings } from "@/core/design-basis";
 import type { StoredLoadList } from "./loadListStore";
 import { loadSizing } from "./sizingStore";
+import { sizeCached } from "./sizeCached";
 
 export const SLD_FALLBACK_OPTIONS: SizingOptions = { ...DEFAULT_OPTIONS, ratingsKva: [2000], mccFeeders: STANDARD_MCC_FEEDERS };
 
@@ -33,7 +34,7 @@ export function useSldModel(a: { loadList: StoredLoadList | null; assumptions: M
   const model: SldModel | null = useMemo(() => {
     if (!rows) return null;
     // 690 V uses the 4000 kVA transformer only (the sizing page's own rule), whatever rating the page held.
-    const result = sizeTransformers(rows, V, opts);
+    const result = sizeCached(rows, V, opts);
     return buildSld(result, rows, opts, { mcc: assumptions, basis });
   }, [rows, V, opts, assumptions, basis]);
 
