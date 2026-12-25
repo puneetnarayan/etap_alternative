@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { EMPTY_HV_DATA, HV_FIELDS, SLD_STYLES, isSldStyle, sanitizeHvData, type HvData, type SldSet, type SldStyle } from "@/core";
 import { keep, kept } from "../keep";
@@ -76,7 +77,7 @@ export function HvPanel({ st }: { st: SldStyleState }) {
         ))}
       </div>
       <p style={{ fontSize: 12.5, margin: "2px 0 4px" }}>
-        Text for the drawing only, the same for every transformer: nothing is calculated or checked from it, and it is not in the Excel files. Blank = TBP (to be provided). Kept for this browser tab.{" "}
+        Text for the drawing only, the same for every transformer: nothing is calculated or checked from it, and it is not in the Excel files. Blank = TBP (to be provided). Tag, voltage ratio, vector group, impedance, make and remarks of each transformer are typed on the <Link href="/ecr">ECR page</Link>; an impedance typed there is used instead of the one here.{" "}
         {st.hv !== EMPTY_HV_DATA && missing < HV_FIELDS.length && <button type="button" onClick={() => st.setHv(EMPTY_HV_DATA)}>Clear all</button>}
       </p>
     </details>

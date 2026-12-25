@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Transformer details on the SLD:** tag, voltage ratio, vector group, impedance, make and remarks from the ECR page, in both styles and in the PDF, SVG and PNG.
 - **Projects / departments, ECRs, PMCCs, IMCCs and transformers** (`docs/projects.md`). The app opens on the Projects page. A project holds ECRs; an ECR holds
   any number of PMCCs and IMCC lists, and its transformers. The ECR page shows which PMCC feeds each IMCC incomer (Incomer 1 and 2 can come from different
   PMCCs), the loading, and a transformer table for tag, voltage ratio, vector group, impedance, make and remarks. Rename, copy, move, delete; Excel overview.
