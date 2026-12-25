@@ -46,7 +46,7 @@ interface Shell {
   intake: (files: File[], opts?: { confirmed?: boolean }) => Promise<void>;
   /** One line per file handled by the last intake. */
   intakeNotice: string;
-  /** Maximum loading of an ACB (fraction, default 0.9), adjustable in the IMCC GUI. */
+  /** Maximum loading of an ACB (fraction, default 0.8), adjustable in the IMCC GUI. */
   acbMaxLoading: number;
   setAcbMaxLoading: (v: number) => void;
   /** The incomer ACB size chosen in the IMCC GUI (A): 630, 800, 1000 (default) or 1250. */
@@ -74,6 +74,8 @@ interface Shell {
   imccEdit: ListEdit;
   /** Begins an empty list, to be typed in on the Load list page. */
   startList: (kind: ListKind) => void;
+  /** Reads everything saved in the browser again (used by the drawing tab when the other tab changed something). */
+  reread: () => void;
   clearExport: () => void;
   /** The SLD model of the current load list (views A, B, C; null in the classic view or without a list). */
   sldModel: SldModel | null;
@@ -119,13 +121,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [assumptions, setAssumptions] = useState<MccAssumptions>(DEFAULT_MCC_ASSUMPTIONS);
   const [basis, setBasis] = useState<DesignBasisSettings>(DEFAULT_DESIGN_BASIS);
   const [basisLoaded, setBasisLoaded] = useState(false);
-  // Restore the design basis kept for this tab (after mount, so the first render matches the server), then keep it saved.
-  useEffect(() => {
-    const s = loadBasis();
-    if (s) { setAssumptions(s.assumptions); setBasis(s.basis); }
-    setBasisLoaded(true);
-  }, []);
-  useEffect(() => { if (basisLoaded) saveBasis({ assumptions, basis }); }, [assumptions, basis, basisLoaded]);
+  const pathname = usePathname();
+  const viewer = pathname === "/sld-view"; // a drawing in its own tab: reads only
+  useEffect(() => { if (basisLoaded && !viewer) saveBasis({ assumptions, basis }); }, [assumptions, basis, basisLoaded, viewer]);
   const listEdit = useListEdit("pmcc", () => setStatus({ kind: "idle" }));
   const imccEdit = useListEdit("imcc", () => {});
   const rawList = listEdit.raw, imccList = imccEdit.raw;
@@ -164,16 +162,27 @@ export default function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", k);
   }, []);
   const fileInput = useRef<HTMLInputElement>(null);
-  // Read after mount: the server render has no browser storage.
-  useEffect(() => {
+  /** Reads the saved lists and settings (after mount: the server render has no browser storage). */
+  const reread = () => {
+    const kept = loadBasis();
+    if (kept) { setAssumptions(kept.assumptions); setBasis(kept.basis); }
+    setBasisLoaded(true);
     listEdit.set(loadLoadList("pmcc"));
     imccEdit.set(loadLoadList("imcc"));
     try {
       const t = localStorage.getItem(IMCC_KEY);
-      if (t) { const v = JSON.parse(t) as { auto?: boolean; acb?: number; inc?: number }; setAutoFeedersState(v.auto !== false); if (typeof v.acb === "number" && v.acb > 0 && v.acb <= 1) setAcbMaxLoadingState(v.acb); if ((INCOMER_ACB_OPTIONS as readonly number[]).includes(v.inc as number)) setIncomerAcbState(v.inc as number); }
+      if (t) { const v = JSON.parse(t) as { auto?: boolean; acb?: number; inc?: number; v?: number }; setAutoFeedersState(v.auto !== false); if (typeof v.acb === "number" && v.acb > 0 && v.acb <= 1 && !(v.v === undefined && v.acb === 0.9)) /* 0.9 was the old default, not a choice */ setAcbMaxLoadingState(v.acb); if ((INCOMER_ACB_OPTIONS as readonly number[]).includes(v.inc as number)) setIncomerAcbState(v.inc as number); }
     } catch { /* defaults */ }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(reread, []);
+  // A file dropped beside a drop area must not make the browser leave the app.
+  useEffect(() => {
+    const f = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files") && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; } };
+    window.addEventListener("dragover", f); window.addEventListener("drop", f);
+    return () => { window.removeEventListener("dragover", f); window.removeEventListener("drop", f); };
   }, []);
-  const persistImcc = (auto: boolean, acb: number, inc: number) => { try { localStorage.setItem(IMCC_KEY, JSON.stringify({ auto, acb, inc })); } catch { /* ignore */ } };
+  const persistImcc = (auto: boolean, acb: number, inc: number) => { try { localStorage.setItem(IMCC_KEY, JSON.stringify({ auto, acb, inc, v: 2 })); } catch { /* ignore */ } };
   const setAutoFeeders = (on: boolean) => { setAutoFeedersState(on); persistImcc(on, acbMaxLoading, incomerAcbA); };
   const setAcbMaxLoading = (v: number) => { setAcbMaxLoadingState(v); persistImcc(autoFeeders, v, incomerAcbA); };
   const setIncomerAcbA = (v: number) => { setIncomerAcbState(v); persistImcc(autoFeeders, acbMaxLoading, v); };
@@ -191,11 +200,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
   loadListRef.current = loadList;
   const assumptionsRef = useRef(assumptions);
   assumptionsRef.current = assumptions;
-  const pathname = usePathname();
   const router = useRouter();
   // The badges may follow a moment later: typing in the load list must not wait for them.
   const lateList = useDeferredValue(loadList);
-  const sld = useSldModel({ loadList: lateList, assumptions, basis, enabled: view !== "classic", refreshKey: pathname });
+  const sld = useSldModel({ loadList: lateList, assumptions, basis, enabled: view !== "classic" && !viewer, refreshKey: pathname });
 
   const generate = useCallback<Shell["generate"]>(async () => {
     const list = loadListRef.current ?? loadLoadList("pmcc");
@@ -284,7 +292,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   };
   const goTo = (href: string) => router.push(href);
 
-  const ctx = useMemo(() => ({ status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model, listEdit, imccEdit, startList }), [rawList, imccList, listEdit.canUndo, listEdit.canRedo, imccEdit.canUndo, imccEdit.canRedo, view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo(() => ({ reread, status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model, listEdit, imccEdit, startList }), [rawList, imccList, listEdit.canUndo, listEdit.canRedo, imccEdit.canUndo, imccEdit.canRedo, view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sidebar tabs: pastel, with a coloured bar on the active one.
   const tab = (active: boolean, activeBg: string, bar = "#B8AE96", idleBg = "transparent") => ({
     display: "flex", alignItems: "center", gap: 10, padding: "6px 8px", borderRadius: 8, textDecoration: "none", color: "#222",
@@ -353,6 +361,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const pinned = !narrow && (isEditor ? navPins.editor ?? false : navPins.main ?? view !== "b");
   const pin = (on: boolean) => { const v = { ...navPins, [isEditor ? "editor" : "main"]: on }; setNavPins(v); try { localStorage.setItem(NAV_KEY, JSON.stringify(v)); } catch { /* ignore */ } };
 
+  if (viewer) return <ShellContext.Provider value={ctx}>{children}</ShellContext.Provider>;
   return (
     <ShellContext.Provider value={ctx}>
       <div style={{ display: "flex", flexDirection: "column", ...(isEditor ? { height: "100dvh" } : { minHeight: "100vh" }) }}>

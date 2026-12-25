@@ -22,9 +22,25 @@ const L = (description: string, status: string, method: ImccLoad["method"], v: {
 /** n working feeders of `a` A (design a x 1.25). */
 const many = (n: number, a = 300) => Array.from({ length: n }, (_, k) => L(`Feeder ${k + 1}`, "W", "Feeder", { a }));
 
+/** The older tests below were worked out by hand for 90 % maximum loading. */
+const at90 = (loads: readonly ImccLoad[], a = DEFAULT_MCC_ASSUMPTIONS, o: Parameters<typeof designImccs>[2] = {}) => designImccs(loads, a, { acbMaxLoading: 0.9, ...o });
+
+describe("80 % of the given ACB rating, unless changed: more load goes to another IMCC", () => {
+  it("1000 A ACB: 800 A design = 640 A working; the load that would pass it starts IMCC-02", () => {
+    const set = designImccs([L("A", "W", "Feeder", { a: 400 }), L("B", "W", "Feeder", { a: 240 }), L("C", "W", "Feeder", { a: 1 })]);
+    expect(set.maxDesignA).toBeCloseTo(800, 9);
+    expect(set.imccs.map((i) => i.bus.workingA)).toEqual([640, 1]);
+    expect(set.imccs[0].loading).toBeCloseTo(0.8, 9);
+  });
+  it("a smaller ACB or a lower limit gives more IMCCs", () => {
+    const n = (maxIncomerA: number, acbMaxLoading?: number) => designImccs(many(10, 100), DEFAULT_MCC_ASSUMPTIONS, { maxIncomerA, acbMaxLoading }).imccs.length;
+    expect([n(1250), n(1000), n(630), n(1000, 0.6)]).toEqual([2, 2, 3, 3]); // 8, 6, 4 and 4 loads of 125 A design per IMCC
+  });
+});
+
 describe("the design script: working loads fill an IMCC up to ACB size x maximum loading of design current", () => {
   it("1000 A ACB at 90 % = 900 A: 300 A feeders (design 375 A) go two per IMCC (750 A); 7 loads -> 4 IMCCs", () => {
-    const set = designImccs(many(7));
+    const set = at90(many(7));
     expect(set.maxDesignA).toBeCloseTo(900, 9);
     expect(set.imccs.map((i) => i.tag)).toEqual(["IMCC-01", "IMCC-02", "IMCC-03", "IMCC-04"]);
     expect(set.imccs.map((i) => i.bus.working)).toEqual([2, 2, 2, 1]);
@@ -33,18 +49,18 @@ describe("the design script: working loads fill an IMCC up to ACB size x maximum
     for (const i of set.imccs) expect(i.bus.designA).toBeLessThanOrEqual(900);
   });
   it("the number of IMCCs changes with the load", () => {
-    expect([2, 3, 4, 5, 9].map((n) => designImccs(many(n)).imccs.length)).toEqual([1, 2, 2, 3, 5]);
-    expect(designImccs([]).imccs).toHaveLength(0);
+    expect([2, 3, 4, 5, 9].map((n) => at90(many(n)).imccs.length)).toEqual([1, 2, 2, 3, 5]);
+    expect(at90([]).imccs).toHaveLength(0);
   });
   it("the boundary is inclusive: 720 A working = 900 A design fits; one more ampere starts a new IMCC", () => {
-    const fits = designImccs([L("A", "W", "Feeder", { a: 400 }), L("B", "W", "Feeder", { a: 320 })]);
+    const fits = at90([L("A", "W", "Feeder", { a: 400 }), L("B", "W", "Feeder", { a: 320 })]);
     expect(fits.imccs).toHaveLength(1);
     expect(fits.imccs[0].bus.designA).toBeCloseTo(900, 9);
-    expect(designImccs([L("A", "W", "Feeder", { a: 400 }), L("B", "W", "Feeder", { a: 320 }), L("C", "W", "Feeder", { a: 1 })]).imccs).toHaveLength(2);
+    expect(at90([L("A", "W", "Feeder", { a: 400 }), L("B", "W", "Feeder", { a: 320 }), L("C", "W", "Feeder", { a: 1 })]).imccs).toHaveLength(2);
   });
   it("the incomer ACB is selectable (630, 800, 1000, 1250 A; default 1000) and sets the limit and the rating of all three devices", () => {
     expect([...INCOMER_ACB_OPTIONS]).toEqual([630, 800, 1000, 1250]);
-    const byAcb = (a: number) => designImccs(many(5), DEFAULT_MCC_ASSUMPTIONS, { maxIncomerA: a });
+    const byAcb = (a: number) => at90(many(5), DEFAULT_MCC_ASSUMPTIONS, { maxIncomerA: a });
     // limit = ACB x 0.9 / 1.25 of working current: 630 -> 453.6 A (1 feeder), 800 -> 576 A (1), 1000 -> 720 A (2), 1250 -> 900 A (3)
     expect([630, 800, 1000, 1250].map((a) => byAcb(a).imccs.length)).toEqual([5, 5, 3, 2]);
     for (const a of [630, 800, 1000, 1250]) {
@@ -57,18 +73,18 @@ describe("the design script: working loads fill an IMCC up to ACB size x maximum
         expect(i.loading).toBeCloseTo(i.bus.designA / a, 9);
       }
     }
-    expect(designImccs(many(5)).maxIncomerA).toBe(1000); // default
+    expect(at90(many(5)).maxIncomerA).toBe(1000); // default
   });
   it("the ACB maximum loading is adjustable: 100 % = 1000 A, 70 % = 700 A", () => {
-    expect(designImccs(many(4), DEFAULT_MCC_ASSUMPTIONS, { acbMaxLoading: 1 }).imccs.map((i) => i.bus.working)).toEqual([2, 2]); // 750 A, a third would be 1125 A
-    const tight = designImccs(many(3), DEFAULT_MCC_ASSUMPTIONS, { acbMaxLoading: 0.7 });
+    expect(at90(many(4), DEFAULT_MCC_ASSUMPTIONS, { acbMaxLoading: 1 }).imccs.map((i) => i.bus.working)).toEqual([2, 2]); // 750 A, a third would be 1125 A
+    const tight = at90(many(3), DEFAULT_MCC_ASSUMPTIONS, { acbMaxLoading: 0.7 });
     expect(tight.maxDesignA).toBeCloseTo(700, 9);
     expect(tight.imccs.map((i) => i.bus.working)).toEqual([1, 1, 1]); // 750 A already exceeds 700 A
     expect(tight.imccs[0].loadingLimit).toBe(0.7);
-    expect(designImccs(many(3), DEFAULT_MCC_ASSUMPTIONS, { acbMaxLoading: 1 }).imccs[0].loadingLimit).toBe(1);
+    expect(at90(many(3), DEFAULT_MCC_ASSUMPTIONS, { acbMaxLoading: 1 }).imccs[0].loadingLimit).toBe(1);
   });
   it("a single load above the limit is flagged and placed alone", () => {
-    const set = designImccs([...many(1), L("Huge", "W", "Feeder", { a: 800 })]);
+    const set = at90([...many(1), L("Huge", "W", "Feeder", { a: 800 })]);
     expect(set.issues.some((x) => x.severity === "error" && /Huge.*exceeds 900 A/.test(x.message))).toBe(true);
     expect(set.imccs.map((i) => i.bus.loads.map((x) => x.load.description))).toEqual([["Feeder 1"], ["Huge"]]);
     expect(set.imccs[1].issues.some((x) => /engineering review/.test(x.message))).toBe(true);
@@ -76,7 +92,7 @@ describe("the design script: working loads fill an IMCC up to ACB size x maximum
   it("only W / w loads drive the design; S and Spare change no current", () => {
     const base = many(3);
     const extra = [...base, L("Stby", "S", "Feeder", { a: 300 }), L("Spare", "Spare", "Feeder", { a: 300 })];
-    const a = designImccs(base), b = designImccs(extra);
+    const a = at90(base), b = at90(extra);
     expect(b.imccs[0].bus.workingA).toBe(a.imccs[0].bus.workingA);
     expect(b.imccs.map((i) => i.bus.working)).toEqual(a.imccs.map((i) => i.bus.working));
   });
@@ -92,7 +108,7 @@ describe("status classification (W, w, S, Spare)", () => {
       L("P3 duty", "W", "Feeder", { a: 300, group: "I" }), // 3rd 300 A would make 1125 A: second IMCC
       L("P1 standby", "S", "Feeder", { a: 300, group: "G" }), L("Spare feeder", "Spare", "Feeder", { a: 300 }),
     ];
-    const [i1, i2] = designImccs(loads).imccs;
+    const [i1, i2] = at90(loads).imccs;
     expect(i1.bus.loads.map((x) => x.load.description)).toEqual(["P1 duty", "P2 duty", "P1 standby"]);
     expect(i2.bus.loads.map((x) => x.load.description)).toEqual(["P3 duty", "Spare feeder"]);
     expect([i1.bus.working, i1.bus.standby, i1.bus.spare, i2.bus.spare]).toEqual([2, 1, 0, 1]);
@@ -100,13 +116,13 @@ describe("status classification (W, w, S, Spare)", () => {
     expect(i1.bus.standbyKva).toBeCloseTo(kvaOf(300), 9);
   });
   it("a missing or invalid status is reported and the row is not counted or placed", () => {
-    const set = designImccs([...many(1), L("Mystery", "maybe", "Feeder", { a: 300 }), L("Blank", "", "Feeder", { a: 300 })]);
+    const set = at90([...many(1), L("Mystery", "maybe", "Feeder", { a: 300 }), L("Blank", "", "Feeder", { a: 300 })]);
     expect(set.issues.filter((x) => x.severity === "error" && /status/.test(x.message))).toHaveLength(2);
     expect(set.imccs[0].bus.workingA).toBe(300);
     expect(set.imccs[0].bus.loads).toHaveLength(1);
   });
   it("no working load at all: nothing to design", () => {
-    const set = designImccs([L("S only", "S", "DOL", { kw: 30 })]);
+    const set = at90([L("S only", "S", "DOL", { kw: 30 })]);
     expect(set.imccs).toEqual([]);
     expect(set.issues[0].message).toMatch(/No working/);
   });
@@ -125,7 +141,7 @@ describe("currents follow the application's conventions; SS = soft starter; Feed
     expect(["Feeder", "feeder", "PWR FDR", "pwr fdr", "Power feeder"].map(normalizeMethod)).toEqual(["Feeder", "Feeder", "Feeder", "Feeder", "Feeder"]);
   });
   it("IMCC sums and design current, hand-calculated", () => {
-    const set = designImccs([L("v", "W", "VFD", { kw: 55 }), L("d", "W", "DOL", { kw: 30 }), L("s", "W", "SS", { kw: 75 })]);
+    const set = at90([L("v", "W", "VFD", { kw: 55 }), L("d", "W", "DOL", { kw: 30 }), L("s", "W", "SS", { kw: 75 })]);
     const b = set.imccs[0].bus;
     expect(b.workingA).toBeCloseTo(iVfd(55) + iDol(30) + iDol(75), 9);
     expect(b.designA).toBeCloseTo((iVfd(55) + iDol(30) + iDol(75)) * 1.25, 9);
@@ -135,28 +151,30 @@ describe("currents follow the application's conventions; SS = soft starter; Feed
 });
 
 describe("operating states: normal, Incomer 1 unhealthy, interlock", () => {
-  it("permitted: normal (Incomer 1 ON, Incomer 2 and bus coupler OFF) and unhealthy (Incomer 1 OFF, Incomer 2 and bus coupler ON)", () => {
+  it("permitted: normal (both incomers ON, bus coupler OFF) and unhealthy (Incomer 1 OFF, Incomer 2 and bus coupler ON)", () => {
+    expect(NORMAL_STATE).toEqual({ incomer1: "ON", incomer2: "ON", coupler: "OFF" });
     expect(validateOperatingState(NORMAL_STATE).ok).toBe(true);
     expect(validateOperatingState(FAILOVER_STATE).ok).toBe(true);
     expect(FAILOVER_STATE).toEqual({ incomer1: "OFF", incomer2: "ON", coupler: "ON" });
+    const single = validateOperatingState({ incomer1: "ON", incomer2: "OFF", coupler: "OFF" });
+    expect(single.ok).toBe(true);
+    expect(single.warnings.join()).toMatch(/alternate supply is not ready/);
   });
-  it("prohibited: Incomer 1 ON with Incomer 2 and / or the coupler ON (interlock), Incomer 2 or the coupler ON alone, nothing ON", () => {
-    expect(validateOperatingState({ incomer1: "ON", incomer2: "ON", coupler: "OFF" }).errors.join(" ")).toMatch(/Interlock.*Incomer 2 must stay OFF/);
-    expect(validateOperatingState({ incomer1: "ON", incomer2: "OFF", coupler: "ON" }).errors.join(" ")).toMatch(/Interlock.*bus coupler must stay OFF/);
-    expect(validateOperatingState({ incomer1: "ON", incomer2: "ON", coupler: "ON" }).errors.join(" ")).toMatch(/Incomer 2 and the bus coupler must stay OFF/);
-    expect(validateOperatingState({ incomer1: "OFF", incomer2: "ON", coupler: "OFF" }).errors.join(" ")).toMatch(/switched ON together/);
-    expect(validateOperatingState({ incomer1: "OFF", incomer2: "OFF", coupler: "ON" }).errors.join(" ")).toMatch(/switched ON together/);
+  it("prohibited: Incomer 1 with the coupler ON (parallel supplies), and every state without a supply", () => {
+    for (const incomer2 of ["ON", "OFF"] as const) expect(validateOperatingState({ incomer1: "ON", incomer2, coupler: "ON" }).errors.join(" ")).toMatch(/Interlock.*bus coupler must stay OFF/);
+    expect(validateOperatingState({ incomer1: "OFF", incomer2: "ON", coupler: "OFF" }).errors.join(" ")).toMatch(/not supplied/);
+    expect(validateOperatingState({ incomer1: "OFF", incomer2: "OFF", coupler: "ON" }).errors.join(" ")).toMatch(/not supplied/);
     expect(validateOperatingState({ incomer1: "OFF", incomer2: "OFF", coupler: "OFF" }).errors.join(" ")).toMatch(/No source is ON/);
   });
-  it("interlock sequence: from normal, Incomer 1 is switched OFF first, then Incomer 2 and the coupler ON; and back in reverse", () => {
+  it("interlock sequence: Incomer 1 is switched OFF before the coupler goes ON; and back in reverse", () => {
     const f = switchToFailover(NORMAL_STATE);
     expect(f.state).toEqual(FAILOVER_STATE);
-    expect(f.steps).toEqual(["Interlock: Incomer 1 switched OFF", "Incomer 2 switched ON", "Bus coupler switched ON"]);
-    expect(switchToFailover({ incomer1: "ON", incomer2: "ON", coupler: "ON" }).steps).toEqual(["Interlock: Incomer 1 switched OFF"]);
+    expect(f.steps).toEqual(["Interlock: Incomer 1 switched OFF", "Bus coupler switched ON"]);
+    expect(switchToFailover({ incomer1: "ON", incomer2: "OFF", coupler: "OFF" }).steps).toEqual(["Interlock: Incomer 1 switched OFF", "Incomer 2 switched ON", "Bus coupler switched ON"]);
     expect(switchToFailover(FAILOVER_STATE).steps).toEqual(["Already in the Incomer 1 unhealthy state"]);
     const n = switchToNormal(FAILOVER_STATE);
     expect(n.state).toEqual(NORMAL_STATE);
-    expect(n.steps).toEqual(["Incomer 2 switched OFF", "Bus coupler switched OFF", "Incomer 1 switched ON"]);
+    expect(n.steps).toEqual(["Bus coupler switched OFF", "Incomer 1 switched ON"]);
   });
   it("changing the philosophy needs a named authoriser", () => {
     const off = { failoverOnIncomer1Unhealthy: false };
@@ -168,7 +186,7 @@ describe("operating states: normal, Incomer 1 unhealthy, interlock", () => {
 });
 
 describe("the Automatic PMCC feeders switch: generated incomer feeders", () => {
-  const set = () => designImccs(many(5)); // IMCCs of 2, 2, 1 loads
+  const set = () => at90(many(5)); // IMCCs of 2, 2, 1 loads
   it("two feeders per IMCC (one per incomer): Incomer 1 = W, Incomer 2 = S, both with the IMCC working current, group = IMCC tag", () => {
     const rows = imccFeederRows(set());
     expect(rows.map((r) => [r.description, r.status, r.group, r.amps])).toEqual([
@@ -205,7 +223,7 @@ describe("the Automatic PMCC feeders switch: generated incomer feeders", () => {
     const opts = { ...DEFAULT_OPTIONS, ratingsKva: [2000] };
     const off = sizeTransformers(parseLoadSheet(base as never).rows, 433, opts);
     expect(off.recommended?.count).toBe(3); // 3502 kVA <= 3600 kVA
-    const two = designImccs([L("a", "W", "Feeder", { a: 350 }), L("b", "W", "Feeder", { a: 350 })]); // design 875 A <= 900 A: one IMCC
+    const two = at90([L("a", "W", "Feeder", { a: 350 }), L("b", "W", "Feeder", { a: 350 })]); // design 875 A <= 900 A: one IMCC
     const rows = imccFeederRows(two);
     expect(rows.map((r) => [r.description, r.status, r.amps])).toEqual([["IMCC-01 Incomer 1", "W", 700], ["IMCC-01 Incomer 2", "S", 700]]);
     const on = sizeTransformers(parseLoadSheet(appendFeedersToSheet(base, rows) as never).rows, 433, opts);
@@ -240,7 +258,7 @@ describe("the IMCC input: same layout as the PMCC load list", () => {
     expect(r.loads[4].badFields).toEqual(["Amps", "kW"]);
   });
   it("a blank status is flagged and not counted; a row at another voltage is not placed; bad numbers are reported; entered amps beat kW", () => {
-    const set = designImccs(parseImccLoadList(sheet).loads);
+    const set = at90(parseImccLoadList(sheet).loads);
     const msgs = set.issues.map((x) => x.message).join(" | ");
     expect(msgs).toMatch(/"Hoist": status missing/);
     expect(msgs).toMatch(/"Valve": 690 V differs from the IMCC voltage 433 V/);
@@ -266,7 +284,7 @@ describe("the sample files served by the app", () => {
     const workingA = r.loads.filter((l) => l.status === "W").map((l) => l.ratedA ?? 0);
     expect(workingA.reduce((a, b) => a + b, 0)).toBeCloseTo(1138.7802793889566, 9);
     for (const acb of [630, 800, 1000, 1250]) {
-      const set = designImccs(r.loads, DEFAULT_MCC_ASSUMPTIONS, { maxIncomerA: acb });
+      const set = at90(r.loads, DEFAULT_MCC_ASSUMPTIONS, { maxIncomerA: acb });
       // greedy fill, independent: working current up to acb x 0.9 / 1.25
       const lim = (acb * 0.9) / 1.25;
       const split: number[][] = [[]];
@@ -274,7 +292,7 @@ describe("the sample files served by the app", () => {
       expect(set.imccs.map((i) => i.bus.working), `ACB ${acb}`).toEqual(split.map((x) => x.length));
       for (const i of set.imccs.filter((x) => x.bus.working > 0)) expect(i.bus.designA).toBeLessThanOrEqual(acb * 0.9 + 1e-9);
     }
-    const def = designImccs(r.loads); // 1000 A ACB: limit 720 A of working current: 1139 A -> 2 IMCCs
+    const def = at90(r.loads); // 1000 A ACB: limit 720 A of working current: 1139 A -> 2 IMCCs
     expect(def.imccs).toHaveLength(2);
     expect(def.issues.filter((x) => /status missing/.test(x.message))).toHaveLength(16);
     expect(def.issues.some((x) => /Tailing Paste Thickener/.test(x.message) && /Amps, kW/.test(x.message))).toBe(true);
@@ -313,7 +331,7 @@ describe("Excel output", () => {
   const argbOf = (c: ExcelJS.Cell) => (c.fill as ExcelJS.FillPattern | undefined)?.fgColor?.argb;
   it("panel order INC 1 | loads | BC | INC 2 (bus coupler above Incomer 2); ON green, OFF light red; the app's colours; spare as SP; ratings equal the selected ACB; Feeder, not PWR FDR", async () => {
     for (const acb of [1000, 1250]) {
-      const set = designImccs(loads(), DEFAULT_MCC_ASSUMPTIONS, { maxIncomerA: acb });
+      const set = at90(loads(), DEFAULT_MCC_ASSUMPTIONS, { maxIncomerA: acb });
       for (const linked of [true, false]) {
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(await imccWorkbookBuffer(set, DEFAULT_MCC_ASSUMPTIONS, { sourceName: "x.xlsx", linked }));
@@ -333,7 +351,7 @@ describe("Excel output", () => {
         expect(argbOf(ws.getRow(bc).getCell(3))).toBe("FFFFF9C4");
         const state = (r: number) => [ws.getRow(r).getCell(5).value, argbOf(ws.getRow(r).getCell(5))];
         expect(state(inc1)).toEqual(["ON", "FFC6EFCE"]);
-        expect(state(inc2)).toEqual(["OFF", "FFFFC7CE"]);
+        expect(state(inc2)).toEqual(["ON", "FFC6EFCE"]);
         expect(state(bc)).toEqual(["OFF", "FFFFC7CE"]);
         const fills: Record<string, string | undefined> = {};
         ws.eachRow((r) => { const v = r.getCell(5).value; if (r.number > inc1 && r.number < bc && typeof v === "string") fills[v] = argbOf(r.getCell(5)); });
@@ -345,7 +363,7 @@ describe("Excel output", () => {
         // the loading block: Normal / Incomer 1 unhealthy columns
         const block: [unknown, unknown, unknown][] = [];
         ws.eachRow((r) => { const k = r.getCell(2).value; if (r.number < 20 && (k === "Incomer 1" || k === "Incomer 2" || k === "Bus coupler")) block.push([k, r.getCell(5).value, r.getCell(6).value]); });
-        expect(block).toEqual([["Incomer 1", "ON", "OFF"], ["Bus coupler", "OFF", "ON"], ["Incomer 2", "OFF", "ON"]]);
+        expect(block).toEqual([["Incomer 1", "ON", "OFF"], ["Bus coupler", "OFF", "ON"], ["Incomer 2", "ON", "ON"]]);
       }
     }
   });
