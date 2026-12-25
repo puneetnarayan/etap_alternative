@@ -47,6 +47,7 @@ export function buildImccWorkbook(set: ImccDesignSet, a: MccAssumptions = DEFAUL
 
 /** ON = light green, OFF = light red. */
 const stateFill = (v: string) => fill(v === "ON" ? WITHIN : OVER);
+const ownText = (set: ImccDesignSet) => { const l = set.imccs.filter((m) => m.acbA !== set.maxIncomerA); return l.length ? `; own rating: ${l.map((m) => `${m.tag} ${m.acbA} A (${m.maxDesignA.toFixed(0)} A)`).join(", ")}` : ""; };
 const pctText = (v: number | undefined) => (v === undefined ? "" : v);
 
 function buildSummary(ws: ExcelJS.Worksheet, set: ImccDesignSet, o: ImccWorkbookOptions) {
@@ -55,7 +56,7 @@ function buildSummary(ws: ExcelJS.Worksheet, set: ImccDesignSet, o: ImccWorkbook
   ws.getCell("A2").value = "Preliminary engineering aid, not a substitute for approved design. Only working (W / w) loads are used; the number of IMCCs follows from the loads."; ws.getCell("A2").font = F({ italic: true });
   const info: [string, string][] = [
     ["Source", o.sourceName ?? "IMCC load list"],
-    ["Limit per IMCC", `${set.maxDesignA.toFixed(0)} A design current (working current x design multiplier): ${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading`],
+    ["Limit per IMCC", `${set.maxDesignA.toFixed(0)} A design current (working current x design multiplier): ${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading${ownText(set)}`],
     ["IMCCs", String(set.imccs.length)],
     ["Automatic PMCC feeders", o.linked ? "ON: each incomer is an outgoing feeder of the PMCC list (see below)" : "OFF: the IMCC design is independent; nothing is added to the PMCC"],
     ["Operating philosophy", "Normal: Incomer 1 ON, Incomer 2 ON without load up to the open bus coupler, bus coupler OFF. Incomer 1 unhealthy: the bus coupler is switched ON, with an interlock that switches Incomer 1 OFF first."],
@@ -109,7 +110,7 @@ function buildImccSheet(ws: ExcelJS.Worksheet, imcc: ImccDesign, set: ImccDesign
   const feeder = (n: 1 | 2) => (o.linked ? (imcc.bus.workingA > 0 ? `PMCC outgoing feeder "${imcc.tag} Incomer ${n}"` : "no PMCC feeder (no working load)") : "PMCC feeder not generated (Automatic PMCC feeders switch OFF)");
   const info: [string, string][] = [
     ["IMCC tag", imcc.tag],
-    ["Design basis", `Working (W / w) loads only. Limit ${set.maxDesignA.toFixed(0)} A design current: ${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading. Voltage ${set.voltageV} V.`],
+    ["Design basis", `Working (W / w) loads only. Limit ${imcc.maxDesignA.toFixed(0)} A design current: ${imcc.acbA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading. Voltage ${set.voltageV} V.`],
     ["Incomer 1 supplied from", feeder(1)],
     ["Incomer 2 supplied from", feeder(2)],
     ["Panel order", "Incomer 1 at the beginning; at the other end the bus coupler, with Incomer 2 below it."],
@@ -261,7 +262,7 @@ function buildNotes(ws: ExcelJS.Worksheet, set: ImccDesignSet, a: MccAssumptions
     for (let c = 1; c <= 3; c++) { ws.getCell(r, c).border = BORDER; ws.getCell(r, c).font = F(); }
   });
   const text: [string, string][] = [
-    ["Design script", `Working loads in list order fill an IMCC until its design current would exceed ${set.maxDesignA.toFixed(0)} A (${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading, adjustable in the application); the next load starts a new IMCC, so the number of IMCCs follows from the loads.`],
+    ["Design script", `Working loads in list order fill an IMCC until its design current would exceed ${set.maxDesignA.toFixed(0)} A (${set.maxIncomerA} A ACB at ${(set.acbMaxLoading * 100).toFixed(0)} % maximum loading, adjustable in the application${ownText(set)}); the next load starts a new IMCC, so the number of IMCCs follows from the loads.`],
     ["Status", "W and w = working (counted, used for the design). S = standby and Spare (SP) are kept with their group's section but not counted."],
     ["Operating philosophy", "Panel: Incomer 1 at the beginning; Incomer 2 and the bus coupler side by side at the other end. Normal: Incomer 1 ON, Incomer 2 ON without load up to the open bus coupler, bus coupler OFF. Incomer 1 unhealthy: the bus coupler is switched ON, with an interlock that switches Incomer 1 OFF first. ON is shown light green, OFF light red."],
     ["Incomer ratings", "Incomer 1, Incomer 2 and the bus coupler each carry the whole IMCC, so they have the same calculated design rating (calculated, not nameplate or installed-device ratings). An ACB is loaded at most to the maximum loading above."],

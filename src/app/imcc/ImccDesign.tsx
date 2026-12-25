@@ -6,7 +6,7 @@ import {
   type BusResult, type ImccDesign, type OperatingState, type SwitchState,
 } from "@/core";
 import { publishTab } from "../keep";
-import AcbRule from "./AcbRule";
+import AcbRule, { OwnAcb } from "./AcbRule";
 import { useShell } from "../AppShell";
 import { Tabs, useTab } from "../chrome";
 
@@ -87,12 +87,12 @@ export default function ImccDesign() {
           <p style={{ fontSize: 13, margin: "2px 0" }}>
             Only working (W / w) loads are used. They fill an IMCC in list order up to {fmtInt(design.maxDesignA)} A of design current (working current x {assumptions.designMultiplier}) = the {design.maxIncomerA} A ACB at
             {" "}{fmtPct(design.acbMaxLoading * 100)} % maximum loading; then the next IMCC starts. Incomer 1 is at the beginning of the panel; Incomer 2 and the bus coupler are side by side at the other end, and all three have the same
-            rating because each carries the whole IMCC. Standby and spare rows stay with their group; they are not counted. SS = soft starter (calculated like DOL).
+            rating because each carries the whole IMCC. An IMCC with its own ACB size is filled up to the limit of that size. Standby and spare rows stay with their group; they are not counted. SS = soft starter (calculated like DOL).
           </p>
           <fieldset style={{ margin: "6px 0", padding: "4px 10px" }}>
             <legend>Incomer ACB (Incomer 1, Incomer 2 and bus coupler)</legend>
             <AcbRule />
-            <div style={{ fontSize: 12 }}>The largest design current per IMCC is the ACB size x its maximum loading = {fmtInt(design.maxDesignA)} A (adjustable: 50 to 100 %, default 80 %). The number of IMCCs follows.</div>
+            <div style={{ fontSize: 12 }}>The largest design current per IMCC is its ACB size x the maximum loading; with the default size {fmtInt(design.maxDesignA)} A. A single IMCC can have its own ACB size: choose it beside the name of the IMCC (loading adjustable: 50 to 100 %, default 80 %). The number of IMCCs follows.</div>
           </fieldset>
           </div>
           <div style={vis("boards")}>
@@ -190,7 +190,7 @@ function Board({ imcc, state, setState }: { imcc: ImccDesign; state: OperatingSt
   );
   return (
     <section style={{ marginBottom: 14 }}>
-      <h3 style={{ marginBottom: 4 }}>{imcc.tag} <a href={`/sld-view?list=imcc&n=${imcc.index}`} target="opd-sld-imcc" onClick={publishTab} style={{ fontSize: 13, fontWeight: 400, marginLeft: 8 }}>SLD in new tab ↗</a></h3>
+      <h3 style={{ marginBottom: 4 }}>{imcc.tag} <a href={`/sld-view?list=imcc&n=${imcc.index}`} target="opd-sld-imcc" onClick={publishTab} style={{ fontSize: 13, fontWeight: 400, marginLeft: 8 }}>SLD in new tab ↗</a> <span style={{ fontSize: 13, marginLeft: 8 }}><OwnAcb imcc={imcc.index} /></span></h3>
       <table style={{ borderCollapse: "collapse" }}>
         <thead><tr><th style={th}>Element</th><th style={th}>Normal</th><th style={th}>Incomer 1 unhealthy</th><th style={th}>Working kVA</th><th style={th}>Working A</th><th style={th}>Design A</th><th style={th}>Calculated rating</th><th style={th}>Loading (limit {fmtPct(imcc.loadingLimit * 100)} %)</th><th style={th}>Now</th></tr></thead>
         <tbody>
