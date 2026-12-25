@@ -5,7 +5,7 @@
 import { profinetSparePorts, profinetSwitches } from "./design-basis";
 import type { SldModel } from "./sld";
 
-export const CATEGORIES = ["Transformer", "Incomer ACB", "Bus coupler ACB", "Outgoing breaker", "Outgoing breaker (PMCC/IMCC feeders)", "CT", "Relay", "Starter", "VFD", "Spare cable run", "PROFINET switch"] as const;
+export const CATEGORIES = ["Transformer", "Incomer ACB", "Bus coupler ACB", "Outgoing breaker", "Outgoing breaker (PMCC/IMCC feeders)", "CT", "Relay", "Starter", "VFD", "Spare cable run", "PROFINET switch", "ACB / MFM switch"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export interface EquipmentLine {
@@ -62,6 +62,11 @@ export function equipmentLines(model: SldModel): EquipmentLine[] {
     const relays = out.filter((l) => l.set === set.index && l.category === "Relay").reduce((n, l) => n + l.qty, 0);
     const sw = profinetSwitches(relays, b);
     if (sw > 0) out.push({ set: set.index, section: "", tag: "", feeder: `PROFINET switches of set ${set.index}`, category: "PROFINET switch", spec: "PROFINET switch", rating: "", qty: sw, duty: "Common", note: `${b.profinetSwitch.ports} ports; ${relays} relays + ${profinetSparePorts(relays, b)} spare ports (${b.profinetSwitch.sparePct} %, rounded up), one port per relay` });
+  }
+  // The ACBs of the incomers and bus couplers and the multifunction meters are not on the relay switches: one separate switch per set (user).
+  for (const set of model.sets) {
+    const inc = set.sections.length, bc = set.couplers.length;
+    out.push({ set: set.index, section: "", tag: "", feeder: `ACB / MFM switch of set ${set.index}`, category: "ACB / MFM switch", spec: "Ethernet switch for ACBs and MFMs", rating: "", qty: 1, duty: "Common", note: `${inc} incomer and ${bc} bus coupler ACB${bc === 1 ? "" : "s"}, and the MFMs; number of MFMs and switch size to be confirmed` });
   }
   return out;
 }
