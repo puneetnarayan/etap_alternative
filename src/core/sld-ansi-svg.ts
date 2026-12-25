@@ -112,6 +112,8 @@ function branch(m: SldModel, name: string, b: number, h: HvData): string {
   g += drawOut(b, 712, true) + drawOut(b, 788, false) + breaker(b, 750) + lab(746, "INCOMER ACB", true, 20) + lab(763, m.incomerAcbA ? `${fmt(m.incomerAcbA)} A EDO` : TBP, false, 20) + dot(b, LV);
   // Trip lines, then the relays on top of them
   g += path(`M${r2 + 16} 490 H${e} M${r1 + 16} 570 H${e} M${r2 + 16} 650 H${e} V506 M${e} 474 V${y0} H${b + 25} M${r1} 219 V${y0}`, R, 1.4, "none", D);
+  // The lockout relay 86 also trips the LV incomer ACB (user's decision)
+  g += path(`M${e + 16} 490 H${e + 36} V750 H${b + 25}`, R, 1.4, "none", D) + arrowLeft(b + 20, 750);
   g += arrowLeft(b + 20, y0) + arrowLeft(r1 + 30, y0) + arrowUp(e, 540) + line(r1, 490, r1, 650, B);
   g += relay(r1, 235, "50/51") + relay(r1, 267, "50G") + relay(r1, 490, "50/51") + relay(r2, 490, "51N") + relay(e, 490, "86") + relay(r1, 570, "87") + relay(r1, 650, "50/51") + relay(r2, 650, "51N");
   return g;
@@ -193,8 +195,8 @@ export function renderSetAnsiSvg(model: SldModel, set: SldSet, opts: DrawOptions
 
   const legend = [
     `${TBP} = to be provided. Square = breaker (double arrows: draw-out); MPR = motor protection relay on PROFINET; TM = thermal-magnetic, LSIG = electronic release; DOL, Y-D, SS = starter; dashed feeder = standby, not counted.`,
-    "50/51 phase overcurrent; 50G earth fault; 51N neutral overcurrent; 87 differential; 86 lockout. Dashed red = trip.",
-    "HV side, relay functions, trips and winding connection follow a reference drawing: to be confirmed for this project.",
+    "50/51 phase overcurrent; 50G earth fault; 51N neutral overcurrent; 87 differential; 86 lockout, trips the HV breaker and the LV incomer ACB. Dashed red = trip.",
+    "HV side, relay functions and winding connection follow a reference drawing: to be confirmed for this project.",
   ];
   // One transformer is narrow: the long lines are broken there.
   const chars = Math.floor((width - 70) / 6.1);
