@@ -34,6 +34,7 @@ export const PAGES: PageInfo[] = [
   { href: "/ecr", label: "ECR", section: "Overview", keywords: "electrical control room panels pmcc imcc transformers trafo supply report" },
   { href: "/dashboard", label: "Dashboard", section: "Overview", keywords: "summary open items load list files method standards" },
   { href: "/load-list", label: "Load list", section: "Inputs", keywords: "sheet excel grid edit rows columns loads pmcc imcc type paste" },
+  { href: "/equipment", label: "Equipment", section: "Inputs", keywords: "nameplate datasheet make transformer panel vector impedance dimensions layout checked" },
   { href: "/design-basis", label: "Design basis", section: "Inputs", keywords: "settings assumptions voltage multiplier starting mpcb ct profinet incomer" },
   { href: "/transformers", label: "Transformer sizing", section: "Sizing", keywords: "kva sets incomer bus coupler loading" },
   { href: "/imcc", label: "IMCC design", section: "Sizing", keywords: "imcc incomer acb" },
@@ -222,6 +223,7 @@ export function GuidedSidebar(p: {
       {head("1 · Inputs")}
       <div style={{ marginBottom: 6 }}>{p.inputBox}</div>
       {item("/load-list", "🧾", "Load list")}
+      {item("/equipment", "🗂️", "Equipment")}
       {item("/design-basis", "⚙️", "Design basis")}
       {head("2 · Sizing")}
       {item("/transformers", "🔌", "Transformer sizing")}

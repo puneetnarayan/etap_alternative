@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Equipment page** (`/equipment`, `docs/equipment.md`): nameplate data, make, datasheet and check note for transformers, PMCCs, IMCCs and the other panels of the layout
+  app, with its dimensions. Set one value for many, show only what is missing, Excel out and back. Nothing is calculated from it.
 - The server runs in Singapore (`vercel.json`), next to the database.
 - **Projects in the Neon database, with a shared password** (`docs/database.md`). Projects and ECRs are shared with the layout app; load lists, settings, IMCC feeds,
   transformer details and the design basis have tables of their own. Every change is saved by itself; other computers see it. Projects that are only in the browser

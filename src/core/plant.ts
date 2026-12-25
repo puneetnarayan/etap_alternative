@@ -1,3 +1,4 @@
+import { sanitizeEquip, type LayoutItem } from "./equipment";
 import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "./design-basis";
 import { INCOMER_ACB_OPTIONS, DEFAULT_ACB_MAX_LOADING, DEFAULT_INCOMER_ACB_A, appendFeedersToSheet, designImccs, imccFeederRows, type ImccDesignSet, type ImccFeederRow } from "./imcc";
 import { parseImccLoadList } from "./imcc-import";
@@ -27,8 +28,10 @@ export interface Ecr {
   feeds: Record<string, [string?, string?]>;
   /** By `trafoKey`. */
   trafos: Record<string, TrafoData>;
+  /** Further typed details of the equipment, by item (equipment.ts). */
+  equip?: Record<string, Record<string, string>>;
   /** From the database: the department, and what the layout app has for this ECR. Read only. */
-  shared?: { department: string; /** The layout app uses it: it is renamed and removed there. */ layout: boolean; trafos: { tag: string; type: string; rating: string; feeds: string }[] };
+  shared?: { department: string; /** The layout app uses it: it is renamed and removed there. */ layout: boolean; trafos: { tag: string; type: string; rating: string; feeds: string }[]; items?: LayoutItem[] };
 }
 export interface PlantProject { id: string; name: string; /** The practice project with the sample files. */ practice?: boolean; modifiedAt: string; /** In this browser only: a copy was put into the database. */ moved?: boolean; /** When it was last saved to a file. */ savedAt?: string; ecrs: Ecr[] }
 
@@ -56,11 +59,13 @@ export function pmccOf(ecr: Pick<Ecr, "pmccs" | "feeds">, imccPanel: string, ind
 export function copyEcr(ecr: Ecr, name = ecr.name): Ecr {
   const ids = new Map([...ecr.pmccs.map((p) => [p.id, newKey("p")] as const), ...ecr.imccs.map((p) => [p.id, newKey("i")] as const)]);
   const id = (x: string) => ids.get(x) ?? x;
+  const item = (k: string) => { const [sort, x, ...rest] = k.split("|"); return [sort, id(x), ...rest].join("|"); };
   return {
     ...structuredClone(ecr), shared: undefined, id: newKey("e"), name,
     pmccs: ecr.pmccs.map((p) => ({ ...structuredClone(p), id: id(p.id) })), imccs: ecr.imccs.map((p) => ({ ...structuredClone(p), id: id(p.id) })),
     feeds: Object.fromEntries(Object.entries(ecr.feeds).map(([k, v]) => { const at = k.lastIndexOf(":"); return [`${id(k.slice(0, at))}${k.slice(at)}`, v.map((x) => (x ? id(x) : x)) as [string?, string?]]; })),
     trafos: Object.fromEntries(Object.entries(ecr.trafos).map(([k, v]) => { const at = k.indexOf("|"); return [`${id(k.slice(0, at))}${k.slice(at)}`, { ...v }]; })),
+    equip: Object.fromEntries(Object.entries(ecr.equip ?? {}).filter(([k]) => !k.startsWith("l|")).map(([k, v]) => [item(k), { ...v }])), // the copy has no layout
   };
 }
 export const copyProject = (p: PlantProject, name: string): PlantProject => ({ ...p, practice: undefined, moved: undefined, savedAt: undefined, id: newKey("j"), name, modifiedAt: new Date().toISOString(), ecrs: p.ecrs.map((e) => copyEcr(e)) });
@@ -68,7 +73,7 @@ export const copyProject = (p: PlantProject, name: string): PlantProject => ({ .
 /** Takes a panel out of an ECR, with the feeds and transformer data that belong to it. */
 export function takePanel(ecr: Ecr, id: string): Ecr {
   const drop = <T,>(o: Record<string, T>, sep: string) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(id + sep)));
-  return { ...ecr, pmccs: ecr.pmccs.filter((p) => p.id !== id), imccs: ecr.imccs.filter((p) => p.id !== id), feeds: drop(ecr.feeds, ":"), trafos: drop(ecr.trafos, "|") };
+  return { ...ecr, pmccs: ecr.pmccs.filter((p) => p.id !== id), imccs: ecr.imccs.filter((p) => p.id !== id), feeds: drop(ecr.feeds, ":"), trafos: drop(ecr.trafos, "|"), equip: Object.fromEntries(Object.entries(ecr.equip ?? {}).filter(([k]) => k.startsWith("l|") || k.split("|")[1] !== id)) };
 }
 /**
  * Puts a copy of a panel of `from` into `to` (PMCC: with its transformer data; IMCC: fed from the first PMCC there).
@@ -77,12 +82,13 @@ export function takePanel(ecr: Ecr, id: string): Ecr {
 export function putPanel(from: Ecr, id: string, to: Ecr, newId = newKey("p")): Ecr {
   const free = (tag: string, prefix: string, used: string[]) => (used.some((u) => u.toLowerCase() === tag.toLowerCase()) ? nextTag(prefix, used) : tag);
   const p = from.pmccs.find((x) => x.id === id), i = from.imccs.find((x) => x.id === id);
+  const equip = { ...(to.equip ?? {}), ...Object.fromEntries(Object.entries(from.equip ?? {}).filter(([k]) => !k.startsWith("l|") && k.split("|")[1] === id).map(([k, v]) => { const [sort, , ...rest] = k.split("|"); return [[sort, newId, ...rest].join("|"), { ...v }]; })) };
   if (p) {
     const n = { ...structuredClone(p), id: newId, tag: free(p.tag, "PMCC", to.pmccs.map((x) => x.tag)) };
     const mine = Object.entries(from.trafos).filter(([k]) => k.startsWith(`${id}|`)).map(([k, v]) => [n.id + k.slice(id.length), { ...v }] as const);
-    return { ...to, pmccs: [...to.pmccs, n], trafos: { ...to.trafos, ...Object.fromEntries(mine) } };
+    return { ...to, pmccs: [...to.pmccs, n], trafos: { ...to.trafos, ...Object.fromEntries(mine) }, equip };
   }
-  return i ? { ...to, imccs: [...to.imccs, { ...structuredClone(i), id: newId, tag: free(i.tag, "IMCC list", to.imccs.map((x) => x.tag)) }] } : to;
+  return i ? { ...to, equip, imccs: [...to.imccs, { ...structuredClone(i), id: newId, tag: free(i.tag, "IMCC list", to.imccs.map((x) => x.tag)) }] } : to;
 }
 
 /* -------------------------------- calculation ------------------------------- */
@@ -232,6 +238,7 @@ export function sanitizeProject(raw: unknown): PlantProject | null {
       imccs: arr(e.imccs).map((y, i) => { const p = obj(y); return { id: id(p.id, "i"), tag: text(p.tag, 60) ?? `IMCC list-${i + 1}`, list: sanitizeList(p.list), ...sanitizeImccSettings(p) }; }),
       feeds: Object.fromEntries(Object.entries(obj(e.feeds)).map(([k, v]) => [k, [0, 1].map((i) => text(arr(v)[i], 60)) as [string?, string?]])),
       trafos: Object.fromEntries(Object.entries(obj(e.trafos)).map(([k, v]) => { const s = strings(v); return [k, Object.fromEntries(TRAFO_FIELDS.filter((f) => s[f]).map((f) => [f, s[f]]))]; })),
+      ...((q) => (Object.keys(q).length ? { equip: q } : {}))(sanitizeEquip(e.equip)),
     };
   });
   return { id: id(r.id, "j"), name, ...(r.practice === true ? { practice: true } : {}), modifiedAt: text(r.modifiedAt) ?? new Date().toISOString(), ...(text(r.savedAt) ? { savedAt: text(r.savedAt) } : {}), ecrs };

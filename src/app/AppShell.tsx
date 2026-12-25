@@ -430,6 +430,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <Link href="/dashboard" style={tab(pathname === "/dashboard", "#E6E1D6")} title="Load list files and the method of the calculations"><span aria-hidden>🏠</span><span>Dashboard</span></Link>
 
           <Link href="/load-list" style={tab(pathname === "/load-list", PMCC_ACTIVE, PMCC_BAR)} title="Load list: type, paste and change the PMCC and IMCC loads in a sheet" aria-current={pathname === "/load-list" ? "page" : undefined}><span aria-hidden>🧾</span><span>Load list</span></Link>
+          <Link href="/equipment" style={tab(pathname === "/equipment", PMCC_ACTIVE, PMCC_BAR)} title="Equipment data of the ECR: transformers, PMCC, IMCC and the panels of the layout" aria-current={pathname === "/equipment" ? "page" : undefined}><span aria-hidden>🗂️</span><span>Equipment</span></Link>
 
           <div style={heading}>PMCC design</div>
           {PMCC_TABS.map((i) => (

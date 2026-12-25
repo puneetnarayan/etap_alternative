@@ -16,9 +16,9 @@ in the browser, as before; there is no login then.
 | Data | Table | This app |
 | --- | --- | --- |
 | Projects, ECRs (names) | `public.projects`, `public.ecrs` | adds; renames and removes only those without layout data |
-| Departments, layout equipment, cable rows | `public.departments`, `equipment`, `cable_records` | reads the department name and the transformers; has no right to change them |
+| Departments, layout equipment, cable rows | `public.departments`, `equipment`, `cable_records` | reads the department name, transformers and panels; has no right to change them |
 | PMCC and IMCC lists with their settings | `power.panels` | one row each |
-| IMCC feeds, typed transformer details, feeders switch | `power.ecr_design` | one row per ECR |
+| IMCC feeds, typed transformer and equipment details, feeders switch | `power.ecr_design` | one row per ECR |
 | Design basis | `power.settings` | one for all projects |
 | Practice project, SLD editor drawings, view and drawing style | – | stay in the browser |
 

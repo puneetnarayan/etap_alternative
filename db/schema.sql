@@ -23,6 +23,7 @@ create table if not exists power.ecr_design(
  trafos jsonb not null default '{}',
  rev int not null default 1,
  updated_at timestamptz not null default now());
+alter table power.ecr_design add column if not exists equipment jsonb not null default '{}'; -- typed details of the equipment, by item
 
 create table if not exists power.settings(
  key text primary key,                        -- design-basis

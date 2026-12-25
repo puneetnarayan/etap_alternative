@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { classifyFile, copyEcr, feedKey, fmtInt, fmtPct, newImcc, newKey, newPmcc, nextTag, putPanel, takePanel, type Ecr, type ListKind, type PanelList, type TrafoData } from "@/core";
+import { classifyFile, copyEcr, feedKey, fmtInt, fmtPct, newImcc, newKey, newPmcc, nextTag, putPanel, takePanel, type Ecr, type ListKind, type PanelList } from "@/core";
 import { presetTab } from "../chrome";
 import { publishTab } from "../keep";
 import SheetGrid, { type GridColumn, type GridEdit } from "../grid/SheetGrid";
@@ -13,6 +13,7 @@ import { More, Status } from "../projects/look";
 import { edit, editEcr, here, open, refresh, usePlant } from "../projects/store";
 import { useSummaries } from "../projects/useSummary";
 import { readListFile } from "../readList";
+import { useEquip } from "../equipment/useEquip";
 import SupplyOverview from "./SupplyOverview";
 
 const LINE = "1px solid #c9c9c9";
@@ -30,7 +31,7 @@ export default function EcrPage() {
   const [ask, setAsk] = useState<Question | null>(null);
   const [note, setNote] = useState<{ kind: ListKind; text: string } | null>(null);
   const cols = useMemo(() => columns((ecr?.shared?.trafos ?? []).map((t) => ({ value: t.tag, label: [...new Set([t.tag, t.type, t.rating, t.feeds && `feeds ${t.feeds}`])].filter(Boolean).join(" · ") }))), [ecr?.shared]);
-  const undo = useRef<{ past: Ecr["trafos"][]; future: Ecr["trafos"][] }>({ past: [], future: [] });
+  const equip = useEquip(project?.id, ecr);
   if (!st.ready) return <p>Opening…</p>;
   if (!project || !ecr || !st.at) return <p>No ECR is open. <Link href="/">Choose one on the Projects page</Link>, or add a project there.</p>;
   const at = st.at;
@@ -73,14 +74,10 @@ export default function EcrPage() {
   /* transformers: a sheet, as everywhere the user fills in a table */
   const rows = s?.trafos ?? [];
   const lines = rows.map((t, i) => ({ row: i + 1, cells: { pmcc: ecr.pmccs.find((p) => p.id === t.pmcc)?.tag ?? "", bus: t.bus, ...ecr.trafos[t.key], kva: t.ratingKva ? fmtInt(t.ratingKva) : "not in the design", volt: String(t.voltageV), load: t.kva === undefined ? "" : fmtInt(t.kva), pct: t.loadingPct === undefined ? "" : `${fmtPct(t.loadingPct)} %` } as Record<string, string>, muted: !t.ratingKva }));
-  const setTrafos = (f: (t: Ecr["trafos"]) => Ecr["trafos"]) => change((e) => ({ ...e, trafos: f(e.trafos) }));
   const onEdit = (edits: GridEdit[]) => {
     const mine = edits.filter((x) => rows[x.row - 1] && (FIELDS as readonly string[]).includes(x.id));
-    if (!mine.length) return;
-    undo.current = { past: [...undo.current.past.slice(-50), ecr.trafos], future: [] };
-    setTrafos((t) => { const n = { ...t }; for (const x of mine) { const k = rows[x.row - 1].key, d: TrafoData = { ...n[k], [x.id]: x.value.slice(0, 200) }; if (Object.values(d).some(Boolean)) n[k] = d; else delete n[k]; } return n; });
+    equip.set(mine.map((x) => ({ key: `t|${rows[x.row - 1].key}`, id: x.id, value: x.value })));
   };
-  const back = (from: "past" | "future", to: "past" | "future") => { const u = undo.current, v = u[from].at(-1); if (!v) return; undo.current = { ...u, [from]: u[from].slice(0, -1), [to]: [...u[to], ecr.trafos] }; setTrafos(() => v); };
   const report = async () => { if (!s) return; const { ecrWorkbookBuffer } = await import("@/core/ecr-workbook"); download(await ecrWorkbookBuffer(project.name, ecr, s), `ECR_${fileBase(project.name)}_${fileBase(ecr.name)}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); };
 
   const kpi = (label: string, value: ReactNode) => <div style={{ border: "1px solid #ddd", borderRadius: 8, padding: "2px 10px", background: "#fff", color: "#222" }}><small style={{ color: "#666", display: "block" }}>{label}</small><b style={{ fontSize: 17 }}>{value}</b></div>;
@@ -142,8 +139,8 @@ export default function EcrPage() {
       {s && ecr.pmccs.length > 0 && s.imccs.length > 0 && <section aria-label="Supply overview"><h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>🔀 Supply overview</h2><SupplyOverview ecr={ecr} s={s} /></section>}
 
       {rows.length > 0 && <section aria-label="Transformers">
-        <h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>⚡ Transformers <small style={{ fontWeight: 400, color: "#666" }}>Number, rating and loading come from the sizing. Type the rest in the yellow cells; blank = not given.{ecr.shared?.trafos.length ? ` The tag cells offer the ${ecr.shared.trafos.length} transformers of the layout app: choose which one feeds which bus.` : ""}</small></h2>
-        <SheetGrid label="Transformers" fixed columns={cols} lines={lines} nextRow={rows.length + 1} onEdit={onEdit} onUndo={() => back("past", "future")} onRedo={() => back("future", "past")} groupTitles={{ in: "Your entries", own: "", out: "Calculated" }} height={Math.min(420, 66 + rows.length * 21)} />
+        <h2 style={{ fontSize: 15, margin: "10px 0 4px" }}>⚡ Transformers <small style={{ fontWeight: 400, color: "#666" }}>Number, rating and loading come from the sizing. Type the rest in the yellow cells; blank = not given.{ecr.shared?.trafos.length ? ` The tag cells offer the ${ecr.shared.trafos.length} transformers of the layout app: choose which one feeds which bus.` : ""} More details: <Link href="/equipment">Equipment</Link>.</small></h2>
+        <SheetGrid label="Transformers" fixed columns={cols} lines={lines} nextRow={rows.length + 1} onEdit={onEdit} onUndo={equip.undo} onRedo={equip.redo} groupTitles={{ in: "Your entries", own: "", out: "Calculated" }} height={Math.min(420, 66 + rows.length * 21)} />
       </section>}
       {s && s.checks.length > 0 && <details style={{ marginTop: 8 }} open={s.checks.length <= 6}><summary><b>Points to check ({s.checks.length})</b></summary><ul style={{ margin: "4px 0" }}>{s.checks.map((c) => <li key={c}>{c}</li>)}</ul></details>}
       {s && s.imccs.length > 0 && <p style={{ color: "#555", margin: "6px 0" }}>Incomer 1 is the working supply and counted in its PMCC; Incomer 2 is standby and not counted. Drawings: {s.imccs.length} IMCC SLD{s.imccs.length === 1 ? "" : "s"} on the Load list page. <a href="/sld-view?list=pmcc&n=1" target="opd-sld-pmcc" onClick={publishTab}>SLD of {here(st).pmcc?.tag ?? "the PMCC"} in a new tab ↗</a></p>}
