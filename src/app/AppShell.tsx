@@ -7,7 +7,7 @@ import { readSheet } from "read-excel-file/universal";
 import { DEFAULT_MCC_ASSUMPTIONS, type MccAssumptions } from "@/core/mcc-breaker";
 import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "@/core/design-basis";
 import { loadBasis, saveBasis } from "./designBasisStore";
-import { DEFAULT_ACB_MAX_LOADING, DEFAULT_INCOMER_ACB_A, INCOMER_ACB_OPTIONS, appendFeedersToSheet, newLoadSheet, designImccs, imccFeederRows, parseImccLoadList, planIntake, type ImccDesignSet, type ImccFeederRow, type ListKind } from "@/core";
+import { DEFAULT_ACB_MAX_LOADING, DEFAULT_INCOMER_ACB_A, INCOMER_ACB_OPTIONS, appendFeedersToSheet, newLoadSheet, designImccs, imccFeederRows, parseImccLoadList, parseLoadSheet, classifyFile, planIntake, type ImccDesignSet, type ImccFeederRow, type ListKind } from "@/core";
 import { useListEdit, type ListEdit } from "./useListEdit";
 import { forgetLoadList, loadLoadList, saveLoadList, type StoredLoadList } from "./loadListStore";
 import { GuidedSidebar, Palette, SideNav, TopBar, isViewKey, pageOf, type Badge, type ExportKind, type ViewKey } from "./chrome";
@@ -43,7 +43,10 @@ interface Shell {
   imccDesign: ImccDesignSet | null;
   imccError: string;
   /** Takes dropped / chosen files: a PMCC file and / or an IMCC file, identified by their names (docs/imcc.md). */
-  intake: (files: File[], opts?: { confirmed?: boolean }) => Promise<void>;
+  /** `as`: dropped on the zone of that list, so the file name does not matter. */
+  intake: (files: File[], opts?: { confirmed?: boolean; as?: ListKind }) => Promise<void>;
+  /** A file that a zone did not take, and why. */
+  refused: Partial<Record<ListKind, Refused>>;
   /** One line per file handled by the last intake. */
   intakeNotice: string;
   /** Maximum loading of an ACB (fraction, default 0.8), adjustable in the IMCC GUI. */
@@ -84,6 +87,8 @@ interface Shell {
   /** The SLD model of the current load list (views A, B, C and the IMCC page; null elsewhere in the classic view or without a list). */
   sldModel: SldModel | null;
 }
+
+export interface Refused { file: string; text: string; sheet?: unknown[][] }
 
 const ShellContext = createContext<Shell | null>(null);
 export const useShell = () => {
@@ -134,10 +139,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const startList = (kind: ListKind) => { const l = { fileName: `${kind.toUpperCase()}_load_list.xlsx`, sheet: newLoadSheet(kind) }; (kind === "pmcc" ? listEdit : imccEdit).set(l); saveLoadList(kind, l); if (kind === "imcc") forgetOwnAcb(); };
   const clearLists = () => {
     if (!window.confirm("Remove the PMCC and IMCC load lists from this browser?" + (rawList?.edited || imccList?.edited ? "\n\nA list was changed here. Download it first (Load list page) if you need it." : ""))) return;
-    listEdit.set(null); imccEdit.set(null); forgetOwnAcb(); setIntakeNotice(""); setLoadError(""); forgetLoadList("pmcc"); forgetLoadList("imcc");
+    listEdit.set(null); imccEdit.set(null); forgetOwnAcb(); setIntakeNotice(""); setLoadError(""); setRefused({}); forgetLoadList("pmcc"); forgetLoadList("imcc");
   };
   const [imccError, setImccError] = useState("");
   const [intakeNotice, setIntakeNotice] = useState("");
+  const [refused, setRefused] = useState<Partial<Record<ListKind, Refused>>>({});
   const [pendingDownload, setPendingDownload] = useState<TabKey | null>(null);
   const [autoFeeders, setAutoFeedersState] = useState(true); // ON by default
   const [acbMaxLoading, setAcbMaxLoadingState] = useState(DEFAULT_ACB_MAX_LOADING);
@@ -233,10 +239,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  async function intake(files: File[], opts: { confirmed?: boolean } = {}) {
-    setLoadError(""); setIntakeNotice("");
+  async function intake(files: File[], opts: { confirmed?: boolean; as?: ListKind } = {}) {
+    setLoadError(""); setIntakeNotice(""); setRefused({});
     if (files.length === 0) return;
-    const plan = planIntake(files.map((f) => f.name));
+    const as = files.length === 1 ? opts.as : undefined; // two files dropped together go by their names
+    if (as) {
+      const name = files[0].name, byName = classifyFile(name);
+      if (!/\.xlsx$/i.test(name)) { setRefused({ [as]: { file: name, text: "Not loaded: please use an Excel .xlsx file." } }); return; }
+      if (byName && byName.toLowerCase() !== as && !window.confirm(`By its name "${name}" is a ${byName} load list.\n\nLoad it as the ${as.toUpperCase()} list?`)) return;
+    }
+    const plan = as ? { pmcc: as === "pmcc" ? 0 : undefined, imcc: as === "imcc" ? 0 : undefined, errors: [], needsConfirmation: false } : planIntake(files.map((f) => f.name));
     if (plan.errors.length) { setLoadError(plan.errors.join(" ")); return; }
     if (plan.needsConfirmation && !opts.confirmed) {
       const ok = window.confirm(
@@ -250,6 +262,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       if (plan.pmcc !== undefined) {
         const f = files[plan.pmcc];
         const sheet = (await readSheet(await f.arrayBuffer())).map((r) => [...r]);
+        const errors = parseLoadSheet(sheet as never).errors; // the list in use stays when the new file cannot be read
+        if (errors.length) { if (as) { setRefused({ pmcc: { file: f.name, text: `Not loaded. ${errors.join(" ")}`, sheet } }); return; } throw new Error(`PMCC file "${f.name}": ${errors.join(" ")}`); }
         saveLoadList("pmcc", { fileName: f.name, sheet });
         listEdit.set({ fileName: f.name, sheet });
         setStatus({ kind: "idle" });
@@ -259,6 +273,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         const f = files[plan.imcc];
         const sheet = (await readSheet(await f.arrayBuffer())).map((r) => [...r]);
         const parsed = parseImccLoadList(sheet);
+        if (parsed.errors.length && as) { setRefused({ imcc: { file: f.name, text: `Not loaded. ${parsed.errors.join(" ")}`, sheet } }); return; }
         if (parsed.errors.length) throw new Error(`IMCC file "${f.name}": ${parsed.errors.join(" ")}`);
         saveLoadList("imcc", { fileName: f.name, sheet });
         imccEdit.set({ fileName: f.name, sheet });
@@ -267,7 +282,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       }
       setIntakeNotice(lines.join(" · "));
     } catch (e) {
-      setLoadError(`Could not read the file: ${(e as Error).message}`);
+      const text = `Could not read the file: ${(e as Error).message}`;
+      if (as) setRefused({ [as]: { file: files[0].name, text } }); else setLoadError(text);
       if (lines.length) setIntakeNotice(lines.join(" · "));
     }
   }
@@ -303,7 +319,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   };
   const goTo = (href: string) => router.push(href);
 
-  const ctx = useMemo(() => ({ reread, status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, ownAcbA, setOwnAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model, listEdit, imccEdit, startList }), [rawList, imccList, listEdit.canUndo, listEdit.canRedo, imccEdit.canUndo, imccEdit.canRedo, view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, autoFeeders, acbMaxLoading, incomerAcbA, ownAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo(() => ({ reread, status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, refused, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, ownAcbA, setOwnAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model, listEdit, imccEdit, startList }), [rawList, imccList, listEdit.canUndo, listEdit.canRedo, imccEdit.canUndo, imccEdit.canRedo, view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, refused, autoFeeders, acbMaxLoading, incomerAcbA, ownAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sidebar tabs: pastel, with a coloured bar on the active one.
   const tab = (active: boolean, activeBg: string, bar = "#B8AE96", idleBg = "transparent") => ({
     display: "flex", alignItems: "center", gap: 10, padding: "6px 8px", borderRadius: 8, textDecoration: "none", color: "#222",
