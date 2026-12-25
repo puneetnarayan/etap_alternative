@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
   "functions": {
     "api/loadflow.py": {
       "excludeFiles": "{node_modules/**,.next/**,src/**,tests_py/**,docs/**,**/tests/**,**/test_*.py}",

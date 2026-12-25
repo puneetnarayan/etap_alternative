@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The server runs in Singapore (`vercel.json`), next to the database.
 - **Projects in the Neon database, with a shared password** (`docs/database.md`). Projects and ECRs are shared with the layout app; load lists, settings, IMCC feeds,
   transformer details and the design basis have tables of their own. Every change is saved by itself; other computers see it. Projects that are only in the browser
   are copied after a click on "Copy to the database". The transformers of the layout app are offered as tags on the ECR page. Without a database the app works as before.
