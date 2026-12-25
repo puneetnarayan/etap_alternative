@@ -1,6 +1,6 @@
 import type { DesignBasisSettings } from "./design-basis";
 import { breakerLabel } from "./mcc-breaker";
-import type { SldFeeder, SldModel, SldSet } from "./sld";
+import { textLines, trafoText, type SldFeeder, type SldModel, type SldSet } from "./sld";
 import { circle, esc, fmt, line, rect, relaySymbol, SLD_COLORS, switchSymbol, text, wrap } from "./svg-parts";
 
 /**
@@ -47,7 +47,11 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
     // Supply, transformer, incomer CT and ACB
     g += text(34, yb - 24, "6.6 kV", { size: 10.5, fill: C.muted }) + line(34, yb - 16, 34, yb) + line(34, yb, 82, yb);
     g += circle(96, yb, 15) + circle(116, yb, 15);
-    g += text(106, yb - 28, `${sec.name}  ${fmt(model.ratingKva)} kVA`, { bold: true, size: 11.5 }) + text(106, yb + 34, `6.6/${(model.secondaryV / 1000).toFixed(3)} kV`, { size: 10.5, fill: C.muted });
+    g += text(106, yb - 28, `${sec.name}  ${fmt(model.ratingKva)} kVA`, { bold: true, size: 11.5 });
+    const tr = trafoText(model, sec.name);
+    if (tr.tag) g += text(106, yb - 42, textLines(tr.tag, 20, 1)[0], { bold: true, size: 11.5 });
+    [...textLines(tr.ratio, 20, 2), ...textLines(tr.vector, 20, 1), ...(tr.z ? textLines(`Z = ${tr.z} %`, 20, 1) : []), ...textLines(tr.make, 20, 2), ...textLines(tr.remarks, 20, 5)]
+      .forEach((t, k) => { g += text(106, yb + 34 + k * 13, t, { size: 10.5, fill: C.muted }); });
     g += line(131, yb, 206, yb) + circle(178, yb, 7);
     g += text(178, yb - 14, ctText(model.incomerCtA, model.basis), { size: 10.5, fill: C.muted });
     g += switchSymbol(217, yb, "breaker", { horizontal: true });

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   boqMatrixTables, drawSet, equipmentLines, feederSchedule, fmtInt, fmtPct,
@@ -112,7 +113,8 @@ export default function SldPage() {
       <p style={{ fontSize: 13 }}>
         {model.transformers} x {fmtInt(model.ratingKva)} kVA = {model.layout.length} set{model.layout.length > 1 ? "s" : ""} of {[...new Set(model.layout)].join(" / ")}. Incomer and bus coupler ACB: {model.incomerAcbA ? <b>{fmtInt(model.incomerAcbA)} A (rule by transformer rating)</b> : <b>to be provided</b>} .
         Currents at {model.secondaryV} V (motors eta {assumptions.efficiency}, pf {assumptions.pfDol}). CT: primary/1/1 A, metering class 0.5, protection class 5P20. Feeder breakers follow the MCC rules (design current = current x {assumptions.designMultiplier}). {!model.fits && <b style={{ color: BAD }}>This combination does not fit within the limits (see the Transformer sizing page).</b>}
-        {model.standbyCount > 0 ? ` ${model.standbyCount} standby feeder${model.standbyCount > 1 ? "s are" : " is"} drawn on a different section from the working duty partner; they carry no load in the sizing.` : ""}
+        {model.standbyCount > 0 ? ` ${model.standbyCount} standby feeder${model.standbyCount > 1 ? "s are" : " is"} drawn on a different section from the working duty partner; they carry no load in the sizing.` : ""}{" "}
+        Transformer tag, voltage ratio, vector group, impedance, make and remarks: type them on the <Link href="/ecr">ECR page</Link>.
       </p>
       {model.notes.length > 0 && <ul style={{ fontSize: 13 }}>{model.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
     </>

@@ -1,5 +1,5 @@
 import { feederStart, renderSetSvg, type SldSvg } from "./sld-svg";
-import type { SldFeeder, SldModel, SldSet } from "./sld";
+import { textLines, trafoText, type SldFeeder, type SldModel, type SldSet } from "./sld";
 
 /**
  * Second drawing style of the SLD (docs/sld.md, "Second style"): vertical layout with the HV side, ANSI/IEEE style symbols and
@@ -104,8 +104,11 @@ function branch(m: SldModel, name: string, b: number, h: HvData): string {
   // Transformer: two rows of windings; delta and earthed star as in the reference drawing
   g += line(b, 443, b, 553) + line(b, 490, r1, 490, B) + ct(b, 490) + lab(494, ratio(h.ctTrA));
   g += path([0, 1, 2].map((i) => `M${b - 24 + i * 16} 561 a8 8 0 0 1 16 0`).join(" "), M, 2) + path([0, 1, 2].map((i) => `M${b - 24 + i * 16} 571 a8 8 0 0 0 16 0`).join(" "), M, 2);
-  g += path(`M${b + 40} 535 l7 12 h-14 Z`) + path(`M${b + 40} 598 v-8 l-7 -7 M${b + 40} 590 l7 -7 M${b + 47} 590 h12 v8 M${b + 53} 598 h12 M${b + 55} 601 h8 M${b + 57} 604 h4`, K, 1.4);
-  g += lab(552, `${name}  ${fmt(m.ratingKva)} kVA`, true, 34) + lab(570, `6.6/${(m.secondaryV / 1000).toFixed(3)} kV`, false, 34) + lab(588, `Z% = ${v(h.zPct)}`, false, 34);
+  const tr = trafoText(m, name), z = tr.z || h.zPct.trim();
+  if (tr.deltaStar) g += path(`M${b + 40} 535 l7 12 h-14 Z`) + path(`M${b + 40} 598 v-8 l-7 -7 M${b + 40} 590 l7 -7 M${b + 47} 590 h12 v8 M${b + 53} 598 h12 M${b + 55} 601 h8 M${b + 57} 604 h4`, K, 1.4);
+  g += lab(552, `${name}  ${fmt(m.ratingKva)} kVA`, true, 34) + lab(570, textLines(tr.ratio, 23, 1)[0], false, 34) + lab(588, textLines(`Z% = ${v(z)}`, 23, 1)[0], false, 34);
+  if (tr.tag) g += lab(534, textLines(tr.tag, 21, 1)[0], true, 34);
+  [tr.vector, tr.make, tr.remarks].filter(Boolean).forEach((t, k) => { g += lab(604 + k * 16, textLines(t, 23, 1)[0], false, 34); });
   // LV side: CT, incomer ACB
   const s2 = `${m.basis.ct.meteringSecondaryA}/${m.basis.ct.protectionSecondaryA}`;
   g += line(b, 579, b, LV) + line(b, 650, r1, 650, B) + ct(b, 650) + lab(654, m.incomerCtA ? `${m.incomerCtA}/${s2} A` : `CT ${TBP}`);

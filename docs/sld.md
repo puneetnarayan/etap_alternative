@@ -70,6 +70,13 @@ The SLD page has two drawing styles (buttons "Drawing style", kept in the browse
 - The lockout relay 86 trips the HV breaker and the LV incomer ACB (user's decision; the reference drawing trips the HV breaker only). The relay functions (50/51, 50G, 51N, 87) and the delta / earthed-star connection are those of the reference drawing, confirmed by the user for the present stage. Relay settings are not covered.
 - A set is wide, so one transformer can be shown alone, and the PDF has one A3 sheet per set followed by one sheet per transformer. File names end with `_style2`.
 
+## Transformer details
+
+Tag, voltage ratio, vector group, impedance, make and remarks typed on the ECR page are drawn at their transformer in both styles, also in the new tab and in the
+PDF, SVG and PNG files. Text only: nothing is calculated from them. Blank details are left out (ratio: the level of the design as before; style 2: Z% from the HV box,
+then "TBP"). Long text is shortened with "...": remarks to 5 lines in style 1, one line in style 2. Style 2 draws the delta / earthed-star symbol only when the vector
+group is blank or D..yn.
+
 ## Changing the design on the SLD
 
 Click a feeder (or **Edit** in the feeder schedule). A value is used on Enter or on leaving the field. The change is written into the load list

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { buildSld, parseLoadSheet, voltageLevels, PANEL_OPTIONS, type SizingOptions, type SldModel } from "@/core";
+import { buildSld, parseLoadSheet, trafoKey, voltageLevels, PANEL_OPTIONS, type SizingOptions, type SldModel } from "@/core";
 import type { MccAssumptions } from "@/core/mcc-breaker";
 import type { DesignBasisSettings } from "@/core/design-basis";
 import type { StoredLoadList } from "./loadListStore";
 import { loadSizing } from "./sizingStore";
+import { here, usePlant } from "./projects/store";
 import { sizeCached } from "./sizeCached";
 
 export const SLD_FALLBACK_OPTIONS: SizingOptions = PANEL_OPTIONS;
@@ -27,12 +28,15 @@ export function useSldModel(a: { loadList: StoredLoadList | null; assumptions: M
   const levels = useMemo(() => voltageLevels(rows ?? [], stored?.voltages), [rows, stored]);
   const V = voltage !== null && levels.includes(voltage) ? voltage : levels[0];
 
-  const model: SldModel | null = useMemo(() => {
+  const { ecr, pmcc } = here(usePlant()), typed = ecr?.trafos, id = pmcc?.id;
+  const plain: SldModel | null = useMemo(() => {
     if (!rows) return null;
     // 690 V uses the 4000 kVA transformer only (the sizing page's own rule), whatever rating the page held.
     const result = sizeCached(rows, V, opts);
     return buildSld(result, rows, opts, { mcc: assumptions, basis });
   }, [rows, V, opts, assumptions, basis]);
+  // The transformer details typed on the ECR page go on the drawing.
+  const model = useMemo(() => plain && typed && id ? { ...plain, trafos: Object.fromEntries(plain.sets.flatMap((s) => s.sections).flatMap((x) => { const d = typed[trafoKey(id, plain.voltageV, x.name)]; return d ? [[x.name, d]] : []; })) } : plain, [plain, typed, id]);
 
   return { parsed, rows, stored, levels, V, setVoltage, model };
 }

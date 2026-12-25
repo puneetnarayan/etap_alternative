@@ -264,6 +264,16 @@ describe("SLD drawing, second style (HV side and relays)", () => {
     expect(svg).toContain(">Z% = 6.25<");
     expect(svg).toContain("3C&lt;240&gt;");
   });
+  it("transformer details of the ECR page, in both styles, each at its own transformer", () => {
+    const m = model(), trafos = { T1: { tag: "TR-<01>", ratio: "6.6/0.433", vector: "Yyn0", impedance: "6.25 %", make: "Make A", remarks: "outdoor ".repeat(40) }, T2: { impedance: "5" } };
+    const hv = { ...EMPTY_HV_DATA, zPct: "7" }, wye = "v-8 l-7 -7";
+    const a = drawSet({ ...m, trafos }, m.sets[0], { style: "ansi", hv }).svg, i = drawSet({ ...m, trafos }, m.sets[0], {}).svg;
+    for (const svg of [a, i]) for (const t of ["TR-&lt;01&gt;", "Ratio 6.6/0.433", "Yyn0", "Make A"]) expect(count(svg, `>${t}<`)).toBe(1);
+    expect(a).toContain(">Z% = 6.25<"); expect(a).toContain(">Z% = 5<"); expect(a).toContain(">Z% = 7<"); // typed there first, then the common value
+    expect(count(a, wye)).toBe(2); // no delta / earthed-star symbol at the Yyn0 transformer
+    expect(i).toContain(">Z = 6.25 %<"); expect(i).toMatch(/>outdoor[^<]*\.\.\.</);
+    expect(drawSet({ ...m, trafos: {} }, m.sets[0], {}).svg).toBe(drawSet(m, m.sets[0], {}).svg); // nothing typed: as before
+  });
   it("one transformer alone: only its feeders, and where its couplers go", () => {
     const m = model();
     const { svg, width } = drawSet(m, m.sets[0], { style: "ansi", section: 1 });

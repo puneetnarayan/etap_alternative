@@ -1,3 +1,4 @@
+import type { TrafoData } from "./plant";
 import { ctPrimaryFor, currentFor, DEFAULT_MCC_ASSUMPTIONS, selectBreaker, type BreakerSelection, type MccAssumptions } from "./mcc-breaker";
 import { DEFAULT_DESIGN_BASIS, incomerRuleA, type DesignBasisSettings, type StarterMethod } from "./design-basis";
 import { parseStarter, protectionFor, startingCurrentA, starterFor, type Protection } from "./protection";
@@ -114,6 +115,31 @@ export interface SldModel {
   standbyCount: number;
   /** Standby feeders that could not be sized (no kW or amps), listed for review. */
   notes: string[];
+  /** What the user typed for the transformers (ECR page), by bus section name. Text for the drawing only. */
+  trafos?: Record<string, TrafoData>;
+}
+
+/** The typed details of one transformer as lines for the drawing; what is not given is left out. */
+export function trafoText(m: Pick<SldModel, "trafos" | "secondaryV">, bus: string) {
+  const d = m.trafos?.[bus] ?? {}, t = (s?: string) => (s ?? "").replace(/\s+/g, " ").trim();
+  const ratio = t(d.ratio), vector = t(d.vector);
+  return {
+    tag: t(d.tag), vector, make: t(d.make), remarks: t(d.remarks), z: t(d.impedance).replace(/\s*%$/, ""),
+    ratio: ratio ? (/[a-z]$/i.test(ratio) ? ratio : `Ratio ${ratio}`) : `6.6/${(m.secondaryV / 1000).toFixed(3)} kV`,
+    /** The second style draws delta / earthed star: right for a blank or a D..yn vector group only. */
+    deltaStar: !vector || /^D\s*yn/i.test(vector),
+  };
+}
+/** Text in lines of at most `n` characters; what does not fit in `max` lines ends with "...". */
+export function textLines(s: string, n: number, max: number): string[] {
+  const out: string[] = [];
+  for (let w of s.split(" ").filter(Boolean)) {
+    const last = out.length - 1;
+    if (last >= 0 && out[last].length + 1 + w.length <= n) { out[last] += ` ${w}`; continue; }
+    while (w.length > n) { out.push(w.slice(0, n)); w = w.slice(n); }
+    if (w) out.push(w);
+  }
+  return out.length <= max ? out : [...out.slice(0, max - 1), `${out[max - 1].slice(0, n - 3)}...`];
 }
 
 const key = (g?: string) => (g ?? "").trim().toLowerCase();
