@@ -26,25 +26,29 @@ describe.skipIf(!url)("projects in the database", () => {
     for (const f of ["src/server/__tests__/layout-app.sql", "db/schema.sql", "db/schema.sql", "db/role.sql"]) await owner.query(readFileSync(f, "utf8")); // the schema twice: safe to run again
     await owner.query("insert into projects(id,name) values($1,'BHQ')", [layoutProject]);
     await owner.query("insert into ecrs(id,project_id,name,more) values($1,$2,'ECR1','{\"hasLayout\":true}')", [layoutEcr, layoutProject]);
-    await owner.query("insert into equipment(ecr_id,kind,position,tag,type,data) values($1,'transformers',1,'TR-01','PMCC / PCC transformer','{\"rating\":\"2500 kVA\",\"feeds\":\"P1\"}')", [layoutEcr]);
+    await owner.query("insert into equipment(ecr_id,kind,position,width,depth,tag,type,data) values($1,'transformers',1,4000,3000.5,'TR-01','PMCC / PCC transformer','{\"rating\":\"2500 kVA\",\"feeds\":\"P1\"}')", [layoutEcr]);
     app = new Pool({ connectionString: at("power_app"), max: 3 });
   });
   afterAll(async () => { await app?.end(); await owner?.end(); await admin.query(`drop database if exists ${dbName}`); await admin.end(); });
 
   it("stores a project with ECR, panel and design, and reads the same back", async () => {
-    await run({ op: "project.add", id: project, name: "Plant A" }, { op: "ecr.add", id: ecr, project, name: "ECR-01" }, panel(0), { op: "design", ecr, auto: false, feeds: { "i-1:1": [null, "p-1"] }, trafos: { "p-1|433|T1": { tag: "TR-9" } }, rev: 0 });
+    await run({ op: "project.add", id: project, name: "Plant A" }, { op: "ecr.add", id: ecr, project, name: "ECR-01" }, panel(0), { op: "design", ecr, auto: false, feeds: { "i-1:1": [null, "p-1"] }, trafos: { "p-1|433|T1": { tag: "TR-9" } }, equipment: { "p|p-1": { make: "M" } }, rev: 0 });
     const i = await readIndex(q(app)), d = await readEcr(q(app), ecr);
     expect(i.projects.map((p) => p.name).sort()).toEqual(["BHQ", "Plant A"]);
     expect(i.ecrs.find((e) => e.id === ecr)).toMatchObject({ rev: 1, design: 1, layout: false });
-    expect(d.design).toEqual({ auto: false, feeds: { "i-1:1": [null, "p-1"] }, trafos: { "p-1|433|T1": { tag: "TR-9" } }, rev: 1 });
+    expect(d.design).toEqual({ auto: false, feeds: { "i-1:1": [null, "p-1"] }, trafos: { "p-1|433|T1": { tag: "TR-9" } }, equipment: { "p|p-1": { make: "M" } }, rev: 1 });
     expect(d.panels).toEqual([{ id: "p-1", kind: "pmcc", tag: "PMCC-01", data: { list: { sheet: [["a"]] } }, rev: 1 }]);
+  });
+  it("a page from before the equipment data does not wipe it", async () => {
+    await run({ op: "design", ecr, auto: false, feeds: {}, trafos: {}, rev: 1 });
+    expect((await readEcr(q(app), ecr)).design).toEqual({ auto: false, feeds: {}, trafos: {}, equipment: { "p|p-1": { make: "M" } }, rev: 2 });
   });
   it("a second person cannot overwrite unseen, and a refused change leaves nothing behind", async () => {
     await run(panel(1, { list: null }));
-    expect(await status(run({ op: "design", ecr, auto: true, feeds: {}, trafos: {}, rev: 1 }, panel(1)))).toBe(409);
+    expect(await status(run({ op: "design", ecr, auto: true, feeds: {}, trafos: {}, rev: 2 }, panel(1)))).toBe(409);
     expect(await status(run(panel(0)))).toBe(409);
     const d = await readEcr(q(app), ecr);
-    expect(d.design).toMatchObject({ auto: false, rev: 1 }); expect(d.panels[0]).toMatchObject({ data: { list: null }, rev: 2 });
+    expect(d.design).toMatchObject({ auto: false, rev: 2 }); expect(d.panels[0]).toMatchObject({ data: { list: null }, rev: 2 });
     expect((await Promise.all([1, 2, 3].map((k) => status(run(panel(2, { k })))))).sort()).toEqual([200, 409, 409]); // at the same moment
   });
   it("a removed panel is hidden, kept, and can come back from a file", async () => {
@@ -57,6 +61,7 @@ describe.skipIf(!url)("projects in the database", () => {
   it("ECRs of the layout app: read, designed, but not renamed or removed here", async () => {
     expect((await readIndex(q(app))).ecrs.find((e) => e.id === layoutEcr)).toMatchObject({ layout: true });
     expect((await readEcr(q(app), layoutEcr)).trafos).toEqual([{ tag: "TR-01", type: "PMCC / PCC transformer", rating: "2500 kVA", feeds: "P1" }]);
+    expect((await readEcr(q(app), layoutEcr)).items).toEqual([{ kind: "transformers", tag: "TR-01", type: "PMCC / PCC transformer", service: "", feeds: "P1", w: 4000, d: 3000.5, h: null, floor: null }]);
     for (const o of [{ op: "project.rename", id: layoutProject, name: "X" }, { op: "project.remove", id: layoutProject }, { op: "ecr.rename", id: layoutEcr, name: "X", rev: 1 }, { op: "ecr.remove", id: layoutEcr }] as Op[]) expect(await status(run(o))).toBe(400);
     await run({ op: "design", ecr: layoutEcr, auto: true, feeds: {}, trafos: {}, rev: 0 });
     expect(await q(owner)("select version, name, more from ecrs where id=$1", [layoutEcr])).toEqual([{ version: 1, name: "ECR1", more: { hasLayout: true } }]);

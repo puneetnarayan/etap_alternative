@@ -6,7 +6,7 @@ const uuid = z.uuid(), key = z.string().regex(/^[\w-]{1,60}$/), name = z.string(
 const OP = z.discriminatedUnion("op", [
   z.object({ op: z.literal("project.add"), id: uuid, name }), z.object({ op: z.literal("project.rename"), id: uuid, name }), z.object({ op: z.literal("project.remove"), id: uuid }),
   z.object({ op: z.literal("ecr.add"), id: uuid, project: uuid, name }), z.object({ op: z.literal("ecr.rename"), id: uuid, name, rev }), z.object({ op: z.literal("ecr.remove"), id: uuid }),
-  z.object({ op: z.literal("design"), ecr: uuid, auto: z.boolean(), feeds: json, trafos: json, rev }),
+  z.object({ op: z.literal("design"), ecr: uuid, auto: z.boolean(), feeds: json, trafos: json, /** Not sent by a page that is still open from before. */ equipment: json.optional(), rev }),
   z.object({ op: z.literal("panel"), ecr: uuid, id: key, kind: z.enum(["pmcc", "imcc"]), tag: z.string().trim().min(1).max(60), position: z.number().int(), data: json, rev }),
   z.object({ op: z.literal("panel.remove"), ecr: uuid, id: key, rev }),
   z.object({ op: z.literal("settings"), key: z.literal("design-basis"), data: json, rev }),
@@ -32,12 +32,13 @@ export async function readIndex(q: Query) {
 }
 /** The full data of one ECR, and the transformers that the layout app has for it. */
 export async function readEcr(q: Query, id: string) {
-  const [design, panels, trafos] = await Promise.all([
-    q("select auto, feeds, trafos, rev from power.ecr_design where ecr_id=$1", [id]),
+  const [design, panels, trafos, items] = await Promise.all([
+    q("select auto, feeds, trafos, equipment, rev from power.ecr_design where ecr_id=$1", [id]),
     q("select id, kind, tag, data, rev from power.panels where ecr_id=$1 and removed_at is null order by position, id", [id]),
     q("select tag, type, data->>'rating' rating, data->>'feeds' feeds from public.equipment where ecr_id=$1 and kind='transformers' and tag is not null order by position", [id]),
+    q("select kind, tag, coalesce(type,'') type, coalesce(service,'') service, coalesce(data->>'feeds','') feeds, width::float8 w, depth::float8 d, height::float8 h, floor from public.equipment where ecr_id=$1 and kind in ('panels','transformers') and btrim(tag)<>'' order by kind desc, position", [id]),
   ]);
-  return { design: design[0] ?? null, panels, trafos };
+  return { design: design[0] ?? null, panels, trafos, items };
 }
 export const readSetting = async (q: Query, k: string) => (await q("select data, rev from power.settings where key=$1", [k]))[0] ?? null;
 
@@ -59,8 +60,8 @@ async function apply(q: Query, o: Op): Promise<void> {
     case "ecr.rename": await layout("e.id", o.id, "ECR"); one(await q("update public.ecrs set name=$2, version=version+1, updated_at=now() where id=$1 and version=$3 and removed_at is null returning 1", [o.id, o.name, o.rev])); return;
     case "ecr.remove": await layout("e.id", o.id, "ECR"); await q("update public.ecrs set removed_at=now(), version=version+1, updated_at=now() where id=$1 and removed_at is null", [o.id]); return;
     case "design": one(await q("select 1 from public.ecrs where id=$1 and removed_at is null", [o.ecr]));
-      one(await q(`insert into power.ecr_design(ecr_id,auto,feeds,trafos,rev) select $1,$2,$3,$4,1 where $5=0 or exists(select 1 from power.ecr_design where ecr_id=$1)
-        on conflict (ecr_id) do update set auto=excluded.auto, feeds=excluded.feeds, trafos=excluded.trafos, rev=ecr_design.rev+1, updated_at=now() where ecr_design.rev=$5 returning 1`, [o.ecr, o.auto, JSON.stringify(o.feeds), JSON.stringify(o.trafos), o.rev])); return;
+      one(await q(`insert into power.ecr_design(ecr_id,auto,feeds,trafos,equipment,rev) select $1,$2,$3,$4,coalesce($6::jsonb,'{}'),1 where $5=0 or exists(select 1 from power.ecr_design where ecr_id=$1)
+        on conflict (ecr_id) do update set auto=excluded.auto, feeds=excluded.feeds, trafos=excluded.trafos, equipment=coalesce($6::jsonb,ecr_design.equipment), rev=ecr_design.rev+1, updated_at=now() where ecr_design.rev=$5 returning 1`, [o.ecr, o.auto, JSON.stringify(o.feeds), JSON.stringify(o.trafos), o.rev, o.equipment ? JSON.stringify(o.equipment) : null])); return;
     case "panel": one(await q("select 1 from public.ecrs where id=$1 and removed_at is null", [o.ecr]));
       if (o.rev === 0) one(await q("insert into power.panels(ecr_id,id,kind,tag,position,data) values($1,$2,$3,$4,$5,$6) on conflict (ecr_id,id) do update set tag=excluded.tag, position=excluded.position, data=excluded.data, rev=1, removed_at=null, updated_at=now() where panels.removed_at is not null and panels.kind=excluded.kind returning 1", [o.ecr, o.id, o.kind, o.tag, o.position, JSON.stringify(o.data)]));
       else one(await q("update power.panels set tag=$3, position=$4, data=$5, rev=rev+1, updated_at=now() where ecr_id=$1 and id=$2 and rev=$6 and removed_at is null returning 1", [o.ecr, o.id, o.tag, o.position, JSON.stringify(o.data), o.rev]));

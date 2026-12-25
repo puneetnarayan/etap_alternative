@@ -1,4 +1,4 @@
-import { sanitizeProject, type Ecr, type ImccPanel, type ListKind, type PlantProject, type PmccPanel } from "@/core";
+import { sanitizeProject, type Ecr, type ImccPanel, type LayoutItem, type ListKind, type PlantProject, type PmccPanel } from "@/core";
 import type { Row } from "./db";
 
 /**
@@ -7,7 +7,7 @@ import type { Row } from "./db";
  */
 type Op = Record<string, unknown> & { op: string };
 interface Index { projects: { id: string; name: string; created_at: string }[]; ecrs: { id: string; project: string; name: string; rev: number; department: string; layout: boolean; design: number; at: string }[]; panels: { ecr: string; id: string; rev: number; at: string }[]; settings: { key: string; rev: number }[] }
-interface EcrData { design: { auto: boolean; feeds: unknown; trafos: unknown; rev: number } | null; panels: { id: string; kind: ListKind; tag: string; data: Record<string, unknown>; rev: number }[]; trafos: Record<string, string | null>[] }
+interface EcrData { design: { auto: boolean; feeds: unknown; trafos: unknown; equipment?: unknown; rev: number } | null; panels: { id: string; kind: ListKind; tag: string; data: Record<string, unknown>; rev: number }[]; trafos: Record<string, string | null>[]; items?: (Omit<LayoutItem, "w" | "d" | "h" | "floor"> & Record<"w" | "d" | "h" | "floor", number | null>)[] }
 interface Held { project: PlantProject; /** Revision by "ecr:id", "design:id", "ecr/panel". */ revs: Map<string, number>; count: number }
 
 export class Problem extends Error { constructor(message: string, /** 0 = no answer. */ readonly status: number) { super(message); } }
@@ -29,7 +29,7 @@ const held = new Map<string, Held>();
 let basisRev = 0;
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? "";
 const dataOf = (p: PmccPanel | ImccPanel) => Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== "id" && k !== "tag" && v !== undefined));
-const designOf = (e: Ecr) => ({ auto: e.auto, feeds: e.feeds, trafos: e.trafos });
+const designOf = (e: Ecr) => ({ auto: e.auto, feeds: e.feeds, trafos: e.trafos, equipment: e.equip ?? {} });
 
 async function eachOf<T>(items: readonly T[], work: (x: T) => Promise<void>): Promise<void> {
   const rest = [...items];
@@ -59,10 +59,10 @@ async function pull(only?: string): Promise<{ rows: Row[]; ids: string[]; basis:
     const times = [p.created_at, ...list.map((e) => e.at), ...i.panels.filter((x) => data.has(x.ecr)).map((x) => x.at)];
     const project = sanitizeProject({
       id: p.id, name: p.name, modifiedAt: times.reduce((a, b) => (a > b ? a : b)),
-      ecrs: list.map((e) => { const d = data.get(e.id)!; return { id: e.id, name: e.name, auto: d.design?.auto, feeds: d.design?.feeds, trafos: d.design?.trafos, pmccs: of(d, "pmcc"), imccs: of(d, "imcc") }; }),
+      ecrs: list.map((e) => { const d = data.get(e.id)!; return { id: e.id, name: e.name, auto: d.design?.auto, feeds: d.design?.feeds, trafos: d.design?.trafos, equip: d.design?.equipment, pmccs: of(d, "pmcc"), imccs: of(d, "imcc") }; }),
     });
     if (!project) continue;
-    project.ecrs.forEach((e, n) => { e.shared = { department: list[n].department, layout: list[n].layout, trafos: data.get(e.id)!.trafos.map((t) => ({ tag: t.tag ?? "", type: t.type ?? "", rating: t.rating ?? "", feeds: t.feeds ?? "" })) }; });
+    project.ecrs.forEach((e, n) => { e.shared = { department: list[n].department, layout: list[n].layout, trafos: data.get(e.id)!.trafos.map((t) => ({ tag: t.tag ?? "", type: t.type ?? "", rating: t.rating ?? "", feeds: t.feeds ?? "" })), items: (data.get(e.id)!.items ?? []).map((x) => ({ ...x, w: x.w ?? undefined, d: x.d ?? undefined, h: x.h ?? undefined, floor: x.floor ?? undefined })) }; });
     const count = (now?.count ?? 0) + 2; // not the next number: the store takes it over
     held.set(p.id, { project, revs, count });
     rows.push({ id: p.id, rev: count, project });
@@ -84,7 +84,7 @@ function difference(a: PlantProject | undefined, b: PlantProject, old: Map<strin
     const was = a?.ecrs.find((x) => x.id === e.id);
     if (!was) { ops.push({ op: "ecr.add", id: e.id, project: b.id, name: e.name }); revs.set(`ecr:${e.id}`, 1); revs.set(`design:${e.id}`, 0); }
     else if (was.name !== e.name) ops.push({ op: "ecr.rename", id: e.id, name: e.name, rev: (revs.get(`ecr:${e.id}`) ?? 0) }), revs.set(`ecr:${e.id}`, (revs.get(`ecr:${e.id}`) ?? 0) + 1);
-    if (e !== was && canon(designOf(e)) !== canon(was ? designOf(was) : { auto: true, feeds: {}, trafos: {} })) ops.push({ op: "design", ecr: e.id, ...designOf(e), rev: up(`design:${e.id}`) });
+    if (e !== was && canon(designOf(e)) !== canon(was ? designOf(was) : { auto: true, feeds: {}, trafos: {}, equipment: {} })) ops.push({ op: "design", ecr: e.id, ...designOf(e), rev: up(`design:${e.id}`) });
     for (const kind of ["pmcc", "imcc"] as const) {
       const now: (PmccPanel | ImccPanel)[] = kind === "pmcc" ? e.pmccs : e.imccs, before: (PmccPanel | ImccPanel)[] = (kind === "pmcc" ? was?.pmccs : was?.imccs) ?? [];
       for (const p of before) if (!now.some((x) => x.id === p.id)) { ops.push({ op: "panel.remove", ecr: e.id, id: p.id, rev: old.get(`${e.id}/${p.id}`) ?? 0 }); revs.delete(`${e.id}/${p.id}`); }

@@ -49,7 +49,7 @@ export default function ProjectsPage() {
     ["Copy…", () => setAsk({ title: `Copy ${e.name}`, label: "Into project / department", value: p.id, choices: real.map((x) => ({ value: x.id, label: x.name })), ok: "Copy", run: (v) => { const c = copyEcr(e); edit(v, (x) => ({ ...x, ecrs: [...x.ecrs, { ...c, name: x.ecrs.some((y) => y.name === e.name) ? nextTag(`${e.name} copy`, x.ecrs.map((y) => y.name)) : e.name }] })); } })],
     ["Delete…", () => {
       if (e.shared?.layout) { // the ECR itself belongs to the layout app
-        if (window.confirm(`"${e.name}" is used by the layout app, so it stays in the list.\n\nRemove its ${n(e.pmccs.length, "PMCC")} and ${n(e.imccs.length, "IMCC list")}, the feeds and the transformer details from this app? The layout is not touched.`)) { if (st.at?.ecr === e.id) open(null); edit(p.id, (x) => ({ ...x, ecrs: x.ecrs.map((y) => (y.id === e.id ? { ...y, pmccs: [], imccs: [], feeds: {}, trafos: {} } : y)) })); }
+        if (window.confirm(`"${e.name}" is used by the layout app, so it stays in the list.\n\nRemove its ${n(e.pmccs.length, "PMCC")} and ${n(e.imccs.length, "IMCC list")}, the feeds and the transformer details from this app? The layout is not touched.`)) { if (st.at?.ecr === e.id) open(null); edit(p.id, (x) => ({ ...x, ecrs: x.ecrs.map((y) => (y.id === e.id ? { ...y, pmccs: [], imccs: [], feeds: {}, trafos: {}, equip: {} } : y)) })); }
         return;
       }
       if (window.confirm(`Delete "${e.name}" with ${n(e.pmccs.length, "PMCC")} and ${n(e.imccs.length, "IMCC list")}?\n\nThis cannot be undone.`)) { if (st.at?.ecr === e.id) open(null); edit(p.id, (x) => ({ ...x, ecrs: x.ecrs.filter((y) => y.id !== e.id) })); }

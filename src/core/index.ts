@@ -27,3 +27,4 @@ export * from "./protection";
 export * from "./equipment-lines";
 export * from "./boq-matrix";
 export * from "./plant";
+export * from "./equipment";
