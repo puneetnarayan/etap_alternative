@@ -9,6 +9,7 @@ import { imccDrawings, pmccDrawings } from "../sld/drawings";
 import { pngBlob, svgBlob } from "../sld/export";
 import { useSldStyle } from "../sld/SldStyle";
 import { useSldModel } from "../useSldModel";
+import { rereadAt } from "../projects/store";
 
 /** The drawing alone in its own browser tab (`/sld-view?list=pmcc|imcc&n=1`). It only reads: changes made in the other tab show here at once. */
 export default function SldView() {
@@ -19,7 +20,7 @@ export default function SldView() {
     const q = new URLSearchParams(window.location.search);
     takeLatest(); reread();
     setWant({ kind: q.get("list") === "imcc" ? "imcc" : "pmcc", n: Number(q.get("n")) || 1 });
-    return fromOtherTab(() => { reread(); setTurn((t) => t + 1); });
+    return fromOtherTab(() => { rereadAt(); reread(); setTurn((t) => t + 1); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return want && <View key={want.kind} {...want} turn={turn} />;

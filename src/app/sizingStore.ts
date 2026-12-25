@@ -1,4 +1,4 @@
-import type { SizingOptions } from "@/core";
+import { sanitizeSizing, type SizingOptions } from "@/core";
 import { keep, kept } from "./keep";
 
 /**
@@ -24,7 +24,7 @@ export function saveSizing(s: StoredSizing): void {
 export function loadSizing(): StoredSizing | null {
   try {
     const t = kept(KEY);
-    return t ? (JSON.parse(t) as StoredSizing) : null;
+    return t ? sanitizeSizing(JSON.parse(t)) : null;
   } catch {
     return null;
   }

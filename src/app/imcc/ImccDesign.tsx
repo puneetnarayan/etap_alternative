@@ -19,8 +19,8 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").r
 export default function ImccDesign() {
   const { view } = useShell();
   const [ctab, setCtab] = useTab("imcc", ["boards", "settings", "feeders", "input"] as const, "boards"); // view C: tabs
-  const { basis, pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError, loadList, sldModel } = useShell();
-  const supply = design ? imccSupply(design, sldModel, { autoFeeders, hasPmccList: !!loadList }) : [];
+  const { basis, pendingDownload, clearDownload, assumptions, autoFeeders, imccList, imccDesign: design, imccFeeders: feeders, imccError, intake, intakeNotice, loadError, loadList, sldModel, otherPmcc } = useShell();
+  const supply = design ? imccSupply(design, sldModel, { autoFeeders, hasPmccList: !!loadList, otherPmcc }) : [];
   const [dragging, setDragging] = useState(false);
   const [states, setStates] = useState<Record<string, OperatingState>>({});
   const input = useRef<HTMLInputElement>(null);
@@ -123,7 +123,7 @@ export default function ImccDesign() {
             <thead><tr><th style={th}>Outgoing feeder</th><th style={th}>Status</th><th style={th}>Current (A)</th><th style={th}>kVA</th><th style={th}>Group</th><th style={th}>PMCC bus</th><th style={th}>Breaker (A)</th></tr></thead>
             <tbody>
               {feeders.map((f) => { const at = supply.find((x) => x.tag === f.imccTag && x.incomer === f.incomer); return (
-                <tr key={f.description}><td style={{ ...td, ...left }}>{f.description}</td><td style={td}>{f.status}</td><td style={td}>{fmtInt(f.amps)}</td><td style={td}>{fmtInt(f.kva)}</td><td style={td}>{f.group}</td><td style={td}>{at?.bus ?? "not in the PMCC"}</td><td style={td}>{at?.breakerA ?? ""}</td></tr>
+                <tr key={f.description}><td style={{ ...td, ...left }}>{f.description}</td><td style={td}>{f.status}</td><td style={td}>{fmtInt(f.amps)}</td><td style={td}>{fmtInt(f.kva)}</td><td style={td}>{f.group}</td><td style={td}>{at?.bus ?? (at?.other ? `in ${at.other}` : "not in the PMCC")}</td><td style={td}>{at?.breakerA ?? ""}</td></tr>
               ); })}
             </tbody>
           </table>
@@ -137,11 +137,12 @@ export default function ImccDesign() {
 /** Says whether both incomers of every IMCC are outgoings of the PMCC, and names the ones that are not. */
 function SupplyCheck({ supply }: { supply: readonly IncomerSupply[] }) {
   if (supply.length === 0) return null;
-  const missing = supply.filter((x) => x.missing), same = sameBus(supply), ok = missing.length === 0 && same.length === 0;
+  const missing = supply.filter((x) => x.missing), same = sameBus(supply), other = supply.filter((x) => x.other), ok = missing.length === 0 && same.length === 0;
   const reasons = [...new Set(missing.map((x) => x.missing!))];
   return (
     <div role="status" data-supply={ok ? "ok" : "check"} style={{ margin: "6px 0", padding: "3px 8px", fontSize: 13, background: ok ? REPORT_COLORS.within : REPORT_COLORS.over, color: "#000" }}>
-      {ok && <>✓ Incomer 1 and Incomer 2 of all {supply.length / 2} IMCCs are outgoings of the PMCC, on different buses: {supply.filter((x) => x.incomer === 2).map((x) => `${x.tag} Incomer 2 on ${x.bus}`).join(", ")}.</>}
+      {ok && <>✓ Incomer 1 and Incomer 2 of all {supply.length / 2} IMCCs are outgoings of {other.length ? "the PMCCs" : "the PMCC, on different buses"}: {supply.filter((x) => x.incomer === 2 && x.bus).map((x) => `${x.tag} Incomer 2 on ${x.bus}`).join(", ")}.</>}
+      {other.length > 0 && <div>Fed from another PMCC of this ECR: {other.map((x) => `${x.tag} Incomer ${x.incomer} from ${x.other}`).join(", ")}. The bus is on the <a href="/ecr">ECR page</a>.</div>}
       {reasons.map((r) => <div key={r}>⚠ Not an outgoing of the PMCC: {missing.filter((x) => x.missing === r).map((x) => `${x.tag} Incomer ${x.incomer}`).join(", ")} ({r}).</div>)}
       {same.length > 0 && <div>⚠ Both incomers on the same PMCC bus: {same.join(", ")}. The alternate supply is then not independent.</div>}
     </div>

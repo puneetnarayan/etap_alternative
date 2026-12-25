@@ -19,10 +19,10 @@ export default function AcbRule() {
   );
 }
 
-/** The rating of one IMCC (1 = IMCC-01): its own, or the default. */
+/** The rating of one IMCC (1 = the first of this list): its own, or the default. */
 export function OwnAcb({ imcc }: { imcc: number }) {
-  const { incomerAcbA, ownAcbA, setOwnAcbA, setIncomerAcbA } = useShell();
-  const own = ownAcbA[imcc], tag = `IMCC-${String(imcc).padStart(2, "0")}`;
+  const { incomerAcbA, ownAcbA, setOwnAcbA, setIncomerAcbA, imccDesign } = useShell();
+  const own = ownAcbA[imcc], tag = imccDesign?.imccs.find((i) => i.index === imcc)?.tag ?? `IMCC-${String(imcc).padStart(2, "0")}`;
   return (
     <span style={{ ...row, fontWeight: 400 }} title={`Changes ${tag} only (both incomers and the bus coupler). Loads that no longer fit go to the next IMCC.`}>
       <label>{tag} incomer ACB{" "}

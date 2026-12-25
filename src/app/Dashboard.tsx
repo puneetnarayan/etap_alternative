@@ -29,7 +29,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
   const worst = sets.length ? Math.max(...sets.map((s) => (s.kva / s.capacityKva) * 100)) : undefined;
   const feeders = sets.reduce((n, s) => n + feederSchedule(s).length, 0);
   const steps: { href: string; label: string; done: boolean }[] = [
-    { href: "/", label: "1 Inputs", done: !!loadList },
+    { href: "/dashboard", label: "1 Inputs", done: !!loadList },
     { href: "/design-basis", label: "2 Design basis", done: false },
     { href: "/transformers", label: "3 Sizing", done: !!m },
     { href: "/mcc-load-list", label: "4 Selection", done: false },

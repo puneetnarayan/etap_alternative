@@ -35,6 +35,8 @@ export interface SheetGridProps {
   lines: GridLine[];
   /** Number for the empty line at the end, where typing adds a row. */
   nextRow: number;
+  /** The rows are given: no empty line for a new one. */
+  fixed?: boolean;
   /** `typed` is true for one cell filled by hand, false for paste, fill and clear. */
   onEdit: (edits: GridEdit[], typed: boolean) => void;
   groupTitles: Record<GridColumn["group"], string>;
@@ -98,8 +100,8 @@ export default function SheetGrid(p: SheetGridProps) {
   const narrowed = Object.keys(filters).length > 0 || !!find || !!p.onlyFlagged || !!p.only;
   const shown: GridLine[] = useMemo(() => {
     const ls = order.flatMap((r) => byRow.get(r) ?? []);
-    return narrowed ? ls : [...ls, { row: p.nextRow, cells: {} }]; // the empty line would be hidden by the filter as soon as it is used
-  }, [order, byRow, narrowed, p.nextRow]);
+    return narrowed || p.fixed ? ls : [...ls, { row: p.nextRow, cells: {} }]; // the empty line would be hidden by the filter as soon as it is used
+  }, [order, byRow, narrowed, p.nextRow, p.fixed]);
   const last = shown.length - 1;
   const clamp = (q: Pos): Pos => ({ r: Math.max(0, Math.min(last, q.r)), c: Math.max(0, Math.min(columns.length - 1, q.c)) });
   const at = clamp(cur), an = clamp(anchor);

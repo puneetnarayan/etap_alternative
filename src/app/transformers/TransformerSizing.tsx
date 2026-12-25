@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, STANDARD_RATINGS_KVA, ratingsForVoltage, type MccFeeder, TRANSFORMER_OPTIONS, buildReportBlob, displayCombos, parseLoadSheet, layoutText, transformerWise,
   REPORT_COLORS, failureReason, fmtInt, fmtPct, fmtPf, kindColor,
   type Candidate, type ComboResult, type RawLoadRow, type SizingOptions, type SizingResult,
 } from "@/core";
 import { useShell } from "../AppShell";
-import { saveSizing } from "../sizingStore";
+import { loadSizing, saveSizing } from "../sizingStore";
 import { sizeCached } from "../sizeCached";
 import { Tabs, useTab } from "../chrome";
 
@@ -86,7 +86,7 @@ function reportFileName(inputName: string, volts: number) {
 }
 
 export default function TransformerSizing() {
-  const { loadList, imccFeeders, autoFeeders, pendingDownload, clearDownload, view } = useShell();
+  const { loadList, pmccFeeders, autoFeeders, pendingDownload, clearDownload, view } = useShell();
   const [ctab, setCtab] = useTab("transformers", ["result", "settings"] as const, "result"); // view C: tabs
   const showSettings = view !== "c" || ctab === "settings";
   const showResult = view !== "c" || ctab === "result";
@@ -114,13 +114,33 @@ export default function TransformerSizing() {
   const [withMcc, setWithMcc] = useState(true);
   const [report, setReport] = useState<ReportStatus>({ kind: "idle" });
 
+  // The settings kept for this PMCC.
+  const [ready, setReady] = useState(false);
+  const lastFile = useRef("");
+  useEffect(() => {
+    const k = loadSizing(), pct = (x: number) => String(Math.round(x * 10000) / 100);
+    if (k) {
+      const o = k.opts;
+      setEff(pct(o.efficiency)); setPfDol(String(o.powerFactor.DOL)); setPfVfd(String(o.powerFactor.VFD)); setPfFeeder(String(o.powerFactor.FEEDER));
+      setNormalLim(pct(o.normalLimit)); setOneOutLim(pct(o.contingencyLimit)); setDiversity(String(o.diversityFactor)); setMotorLf(pct(o.motorLoadFactor));
+      setCalcV433(String(o.calculationVoltageV[433] ?? 433)); setRating(o.ratingsKva[0]); setCombination(o.pairsOnly ? "pairs" : o.counts[0] === 2 ? "2" : "3");
+      setWithMcc(o.mccFeeders.length > 0);
+      if (o.mccFeeders.length) setFeederRows(o.mccFeeders.map((f) => ({ amps: String(f.amps), count: String(f.count), counted: String(f.counted ?? f.count) })));
+      if (k.voltages.length) { setChoice(k.voltages.length > 1 ? "both" : (String(k.voltages[0]) as VoltageChoice)); lastFile.current = "kept"; }
+    }
+    setReady(true);
+  }, []);
+
   // A new load list starts with 433 V when the file has it, otherwise the other level.
   useEffect(() => {
-    if (!rows) return;
+    if (!rows || !ready) return;
+    const was = lastFile.current;
+    lastFile.current = fileName;
+    setReport({ kind: "idle" });
+    if (was === "kept" || was === fileName) return;
     const levels = presentVoltages(rows);
     setChoice(String(levels.includes(433) || levels.length === 0 ? 433 : levels[0]) as VoltageChoice);
-    setReport({ kind: "idle" });
-  }, [rows]);
+  }, [rows, ready, fileName]);
 
   const present = useMemo(() => presentVoltages(rows), [rows]);
   const both = present.length === 2;
@@ -152,7 +172,7 @@ export default function TransformerSizing() {
   }), [eff, pfDol, pfVfd, pfFeeder, allowedRating, combination, normalLim, oneOutLim, withMcc, calcV433, diversity, motorLf, feederRows]);
 
   // The SLD page draws the combination found here: it reads these settings.
-  useEffect(() => { saveSizing({ opts, voltages: selected.map((t) => t.secondaryV) }); }, [opts, effective]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) saveSizing({ opts, voltages: selected.map((t) => t.secondaryV) }); }, [opts, effective, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One run per selected voltage level. When the chosen rating cannot carry a level's load even with the
   // maximum number of transformers, find what would (any standard rating).
@@ -194,7 +214,7 @@ export default function TransformerSizing() {
   return (
     <div>
       <p>
-        {fileName ? <>Load list: <b>{fileName}</b>{autoFeeders && imccFeeders.length > 0 ? <> + {imccFeeders.length} IMCC incomer feeders (Automatic PMCC feeders switch ON)</> : null}. To use another file, drop it at the top of the sidebar.</> : <>No load list yet: add one at the top of the sidebar (.xlsx).</>}
+        {fileName ? <>Load list: <b>{fileName}</b>{autoFeeders && pmccFeeders.length > 0 ? <> + {pmccFeeders.length} IMCC incomer feeders (Automatic PMCC feeders switch ON)</> : null}. To use another file, drop it at the top of the sidebar.</> : <>No load list yet: add one at the top of the sidebar (.xlsx).</>}
       </p>
       {loadError && <p role="alert" style={{ color: BAD }}>{loadError}</p>}
       <p style={{ margin: "8px 0" }}>

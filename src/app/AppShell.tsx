@@ -2,16 +2,20 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { readSheet } from "read-excel-file/universal";
+import { Fragment, createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_MCC_ASSUMPTIONS, type MccAssumptions } from "@/core/mcc-breaker";
 import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "@/core/design-basis";
 import { loadBasis, saveBasis } from "./designBasisStore";
-import { DEFAULT_ACB_MAX_LOADING, DEFAULT_INCOMER_ACB_A, INCOMER_ACB_OPTIONS, appendFeedersToSheet, newLoadSheet, designImccs, imccFeederRows, parseImccLoadList, parseLoadSheet, classifyFile, planIntake, type ImccDesignSet, type ImccFeederRow, type ListKind } from "@/core";
+import { DEFAULT_ACB_MAX_LOADING, DEFAULT_INCOMER_ACB_A, appendFeedersToSheet, newLoadSheet, classifyFile, designEcr, ecrFeeders, planIntake, sanitizeImccSettings, type ImccDesignSet, type ImccFeederRow, type ListKind } from "@/core";
 import { useListEdit, type ListEdit } from "./useListEdit";
 import { forgetLoadList, loadLoadList, saveLoadList, type StoredLoadList } from "./loadListStore";
 import { GuidedSidebar, Palette, SideNav, TopBar, isViewKey, pageOf, type Badge, type ExportKind, type ViewKey } from "./chrome";
 import { useSldModel } from "./useSldModel";
+import { kept, keep } from "./keep";
+import { readListFile } from "./readList";
+import { here, isSample, open as openPlant, openPractice, start as startPlant, usePlant } from "./projects/store";
+import PlaceBar from "./projects/PlaceBar";
+import ProjectTree from "./projects/ProjectTree";
 import type { SldModel } from "@/core";
 
 export type TabKey = "transformers" | "bom" | "imcc";
@@ -38,6 +42,10 @@ interface Shell {
   loadList: StoredLoadList | null;
   /** The IMCC tab's link to the rest of the app: the incomer feeders it generates and the switch. */
   imccFeeders: readonly ImccFeederRow[];
+  /** The incomers of all IMCCs of the ECR that the open PMCC feeds: with the switch ON they are rows of `loadList`. */
+  pmccFeeders: readonly ImccFeederRow[];
+  /** Tag of the PMCC that feeds an incomer of the open IMCC list, when it is not the open PMCC. */
+  otherPmcc: (imcc: number, incomer: 1 | 2) => string | undefined;
   /** The IMCC load list (file name starting with IMCC) and its design; null until one is added. */
   imccList: StoredLoadList | null;
   imccDesign: ImccDesignSet | null;
@@ -138,10 +146,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const rawList = listEdit.raw, imccList = imccEdit.raw;
   const startList = (kind: ListKind) => { const l = { fileName: `${kind.toUpperCase()}_load_list.xlsx`, sheet: newLoadSheet(kind) }; (kind === "pmcc" ? listEdit : imccEdit).set(l); saveLoadList(kind, l); if (kind === "imcc") forgetOwnAcb(); };
   const clearLists = () => {
-    if (!window.confirm("Remove the PMCC and IMCC load lists from this browser?" + (rawList?.edited || imccList?.edited ? "\n\nA list was changed here. Download it first (Load list page) if you need it." : ""))) return;
+    if (!window.confirm("Remove the PMCC and IMCC load lists of the open panels?" + (rawList?.edited || imccList?.edited ? "\n\nA list was changed here. Download it first (Load list page) if you need it." : ""))) return;
     listEdit.set(null); imccEdit.set(null); forgetOwnAcb(); setIntakeNotice(""); setLoadError(""); setRefused({}); forgetLoadList("pmcc"); forgetLoadList("imcc");
   };
-  const [imccError, setImccError] = useState("");
   const [intakeNotice, setIntakeNotice] = useState("");
   const [refused, setRefused] = useState<Partial<Record<ListKind, Refused>>>({});
   const [pendingDownload, setPendingDownload] = useState<TabKey | null>(null);
@@ -175,18 +182,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const fileInput = useRef<HTMLInputElement>(null);
   /** Reads the saved lists and settings (after mount: the server render has no browser storage). */
   const reread = () => {
-    const kept = loadBasis();
-    if (kept) { setAssumptions(kept.assumptions); setBasis(kept.basis); }
+    const stored = loadBasis();
+    if (stored) { setAssumptions(stored.assumptions); setBasis(stored.basis); }
     setBasisLoaded(true);
     listEdit.set(loadLoadList("pmcc"));
     imccEdit.set(loadLoadList("imcc"));
-    try {
-      const t = localStorage.getItem(IMCC_KEY);
-      if (t) { const v = JSON.parse(t) as { auto?: boolean; acb?: number; inc?: number; own?: Record<string, unknown>; v?: number }; setOwnState(Object.fromEntries(Object.entries(v.own ?? {}).filter(([k, r]) => Number(k) >= 1 && (INCOMER_ACB_OPTIONS as readonly unknown[]).includes(r))) as Record<number, number>); setAutoFeedersState(v.auto !== false); if (typeof v.acb === "number" && v.acb > 0 && v.acb <= 1 && !(v.v === undefined && v.acb === 0.9)) /* 0.9 was the old default, not a choice */ setAcbMaxLoadingState(v.acb); if ((INCOMER_ACB_OPTIONS as readonly number[]).includes(v.inc as number)) setIncomerAcbState(v.inc as number); }
-    } catch { /* defaults */ }
+    let v: { auto?: boolean; acb?: number; v?: number } = {};
+    try { v = JSON.parse(kept(IMCC_KEY) ?? "null") ?? {}; } catch { /* defaults */ }
+    const i = sanitizeImccSettings(v);
+    setAutoFeedersState(v.auto !== false); setIncomerAcbState(i.inc ?? DEFAULT_INCOMER_ACB_A); setOwnState((i.own ?? {}) as Record<number, number>);
+    setAcbMaxLoadingState(i.acb === undefined || (v.v === undefined && i.acb === 0.9) /* the old default, not a choice */ ? DEFAULT_ACB_MAX_LOADING : i.acb);
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(reread, []);
+  useEffect(() => { reread(); void startPlant(viewer); }, []);
+  // Another panel was opened, or another tab changed the open one: the pages start again with its data.
+  const plant = usePlant();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (plant.turn > 0) { reread(); setStatus({ kind: "idle" }); setRefused({}); setIntakeNotice(""); } }, [plant.turn]);
   // A file dropped beside a drop area must not make the browser leave the app.
   useEffect(() => {
     const f = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files") && !e.defaultPrevented) { e.preventDefault(); e.dataTransfer.dropEffect = "none"; } };
@@ -194,7 +206,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     return () => { window.removeEventListener("dragover", f); window.removeEventListener("drop", f); };
   }, []);
   const persistImcc = (o: { auto?: boolean; acb?: number; inc?: number; own?: Record<number, number> }) => {
-    try { localStorage.setItem(IMCC_KEY, JSON.stringify({ auto: autoFeeders, acb: acbMaxLoading, inc: incomerAcbA, own: ownAcbA, ...o, v: 2 })); } catch { /* ignore */ }
+    keep(IMCC_KEY, JSON.stringify({ auto: autoFeeders, acb: acbMaxLoading, inc: incomerAcbA, own: ownAcbA, ...o, v: 2 }));
   };
   const setAutoFeeders = (on: boolean) => { setAutoFeedersState(on); persistImcc({ auto: on }); };
   const setAcbMaxLoading = (v: number) => { setAcbMaxLoadingState(v); persistImcc({ acb: v }); };
@@ -203,14 +215,24 @@ export default function AppShell({ children }: { children: ReactNode }) {
   /** Another IMCC list: the ratings of single IMCCs belonged to the old one. */
   const forgetOwnAcb = () => { setOwnState({}); persistImcc({ own: {} }); };
   // The IMCC design is computed here so that a list added anywhere (sidebar or IMCC tab) is designed and linked at once.
-  const imccLoads = useMemo(() => (imccList ? parseImccLoadList(imccList.sheet) : null), [imccList]);
-  const imccDesign = useMemo<ImccDesignSet | null>(() => (imccLoads && imccLoads.errors.length === 0 ? designImccs(imccLoads.loads, assumptions, { acbMaxLoading, maxIncomerA: incomerAcbA, ownIncomerA: ownAcbA }) : null), [imccLoads, assumptions, acbMaxLoading, incomerAcbA, ownAcbA]);
-  const imccFeeders = useMemo<readonly ImccFeederRow[]>(() => (imccDesign ? imccFeederRows(imccDesign) : []), [imccDesign]);
-  useEffect(() => { setImccError(imccLoads?.errors.join(" ") ?? ""); }, [imccLoads]);
+  // The other IMCC lists of the ECR count too: they come before or after it in the numbering, and the open PMCC may feed them.
+  const { project, ecr, pmcc: openPmcc, imcc: openImcc } = here(plant);
+  const designs = useMemo(() => {
+    const live = { id: openImcc?.id ?? "", tag: openImcc?.tag ?? "", list: imccList, acb: acbMaxLoading, inc: incomerAcbA, own: ownAcbA };
+    return designEcr(openImcc && ecr ? ecr.imccs.map((p) => (p.id === openImcc.id ? live : p)) : [live], assumptions);
+  }, [ecr?.imccs, openImcc?.id, openImcc?.tag, imccList, assumptions, acbMaxLoading, incomerAcbA, ownAcbA]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = designs.find((d) => d.panel.id === (openImcc?.id ?? ""));
+  const imccDesign = mine?.set ?? null;
+  const allFeeders = useMemo(() => ecrFeeders({ pmccs: ecr?.pmccs ?? [], feeds: ecr?.feeds ?? {} }, designs), [ecr?.pmccs, ecr?.feeds, designs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const imccFeeders = useMemo<readonly ImccFeederRow[]>(() => allFeeders.filter((f) => f.panel === (openImcc?.id ?? "")), [allFeeders, openImcc?.id]);
+  const feederText = JSON.stringify(allFeeders.filter((f) => f.pmcc === openPmcc?.id)); // same rows, same object: nothing is calculated again
+  const pmccFeeders = useMemo<readonly ImccFeederRow[]>(() => JSON.parse(feederText), [feederText]);
+  const otherPmcc = useCallback<Shell["otherPmcc"]>((n, inc) => { const id = allFeeders.find((f) => f.panel === openImcc?.id && f.index === n && f.incomer === inc)?.pmcc; return id === openPmcc?.id ? undefined : ecr?.pmccs.find((p) => p.id === id)?.tag; }, [allFeeders, openImcc?.id, openPmcc?.id, ecr?.pmccs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const imccError = mine?.errors.join(" ") ?? "";
   // Switch ON: the IMCC incomer feeders are rows of the load list (transformer sizing, MCC and BOM see them). OFF: nothing changes.
   const loadList = useMemo<StoredLoadList | null>(
-    () => (rawList && autoFeeders && imccFeeders.length ? { ...rawList, sheet: appendFeedersToSheet(rawList.sheet, imccFeeders) } : rawList),
-    [rawList, autoFeeders, imccFeeders],
+    () => (rawList && autoFeeders && pmccFeeders.length ? { ...rawList, sheet: appendFeedersToSheet(rawList.sheet, pmccFeeders) } : rawList),
+    [rawList, autoFeeders, pmccFeeders],
   );
   const loadListRef = useRef(loadList);
   loadListRef.current = loadList;
@@ -257,28 +279,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
       if (!ok) return;
     }
     if (((plan.pmcc !== undefined && rawList?.edited) || (plan.imcc !== undefined && imccList?.edited)) && !window.confirm("A load list was changed in the app. Replace it with the new file? The changes are lost unless you downloaded the list.")) return;
+    if (project?.practice && !files.every((f) => isSample(f.name))) {
+      if (!window.confirm("The practice project is open.\n\nOK: the file goes into a new project of its own.\nCancel: nothing is loaded.")) return;
+      openPlant(null);
+    }
     const lines: string[] = [];
     try {
-      if (plan.pmcc !== undefined) {
-        const f = files[plan.pmcc];
-        const sheet = (await readSheet(await f.arrayBuffer())).map((r) => [...r]);
-        const errors = parseLoadSheet(sheet as never).errors; // the list in use stays when the new file cannot be read
-        if (errors.length) { if (as) { setRefused({ pmcc: { file: f.name, text: `Not loaded. ${errors.join(" ")}`, sheet } }); return; } throw new Error(`PMCC file "${f.name}": ${errors.join(" ")}`); }
-        saveLoadList("pmcc", { fileName: f.name, sheet });
-        listEdit.set({ fileName: f.name, sheet });
-        setStatus({ kind: "idle" });
-        lines.push(`PMCC: ${f.name}`);
-      }
-      if (plan.imcc !== undefined) {
-        const f = files[plan.imcc];
-        const sheet = (await readSheet(await f.arrayBuffer())).map((r) => [...r]);
-        const parsed = parseImccLoadList(sheet);
-        if (parsed.errors.length && as) { setRefused({ imcc: { file: f.name, text: `Not loaded. ${parsed.errors.join(" ")}`, sheet } }); return; }
-        if (parsed.errors.length) throw new Error(`IMCC file "${f.name}": ${parsed.errors.join(" ")}`);
-        saveLoadList("imcc", { fileName: f.name, sheet });
-        imccEdit.set({ fileName: f.name, sheet });
-        forgetOwnAcb();
-        lines.push(`IMCC: ${f.name}`);
+      for (const kind of ["pmcc", "imcc"] as const) {
+        const at = plan[kind];
+        if (at === undefined) continue;
+        const f = files[at], { sheet, error } = await readListFile(f, kind); // the list in use stays when the new file cannot be read
+        if (error && as) { setRefused({ [kind]: { file: f.name, text: `Not loaded. ${error}`, sheet } }); return; }
+        if (error) throw new Error(`${kind.toUpperCase()} file "${f.name}": ${error}`);
+        if (kind === "imcc") forgetOwnAcb();
+        saveLoadList(kind, { fileName: f.name, sheet });
+        (kind === "pmcc" ? listEdit : imccEdit).set({ fileName: f.name, sheet });
+        if (kind === "pmcc") setStatus({ kind: "idle" });
+        lines.push(`${kind.toUpperCase()}: ${f.name}`);
       }
       setIntakeNotice(lines.join(" · "));
     } catch (e) {
@@ -298,6 +315,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
         if (!res.ok) throw new Error(`could not load ${n} (${res.status})`);
         return new File([await res.blob()], n, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
       }));
+      await startPlant(false);
+      openPractice();
       await intake(files, { confirmed: true }); // the click is the confirmation
       router.push("/transformers");
     } catch (e) {
@@ -319,7 +338,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   };
   const goTo = (href: string) => router.push(href);
 
-  const ctx = useMemo(() => ({ reread, status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intake, refused, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, ownAcbA, setOwnAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model, listEdit, imccEdit, startList }), [rawList, imccList, listEdit.canUndo, listEdit.canRedo, imccEdit.canUndo, imccEdit.canRedo, view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, imccList, imccDesign, imccError, intakeNotice, refused, autoFeeders, acbMaxLoading, incomerAcbA, ownAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx = useMemo(() => ({ reread, status, generate, assumptions, setAssumptions, basis, setBasis, loadList, loadError, imccFeeders, pmccFeeders, otherPmcc, imccList, imccDesign, imccError, intake, refused, intakeNotice, autoFeeders, setAutoFeeders, acbMaxLoading, setAcbMaxLoading, incomerAcbA, setIncomerAcbA, ownAcbA, setOwnAcbA, pendingDownload, clearDownload: () => setPendingDownload(null), view, setView, exportRequest, clearExport: () => setExportRequest(null), sldModel: sld.model, listEdit, imccEdit, startList }), [rawList, imccList, listEdit.canUndo, listEdit.canRedo, imccEdit.canUndo, imccEdit.canRedo, view, exportRequest, sld.model, status, generate, assumptions, basis, loadList, loadError, imccFeeders, pmccFeeders, otherPmcc, imccList, imccDesign, imccError, intakeNotice, refused, autoFeeders, acbMaxLoading, incomerAcbA, ownAcbA, pendingDownload]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sidebar tabs: pastel, with a coloured bar on the active one.
   const tab = (active: boolean, activeBg: string, bar = "#B8AE96", idleBg = "transparent") => ({
     display: "flex", alignItems: "center", gap: 10, padding: "6px 8px", borderRadius: 8, textDecoration: "none", color: "#222",
@@ -345,12 +364,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
       >
               <div>PMCC: {loadList ? <><b>{loadList.fileName}</b>{loadList.edited ? " (changed)" : ""}</> : "none"}</div>
               <div>IMCC: {imccList ? <><b>{imccList.fileName}</b>{imccList.edited ? " (changed)" : ""}</> : "none"}</div>
-              <div style={{ opacity: 0.75 }}>Drop or click to add or replace (name starts with PMCC or IMCC)</div>
+              <div style={{ opacity: 0.75 }}>Drop or click to add or replace{openPmcc || openImcc ? ` in ${[openPmcc?.tag, openImcc?.tag].filter(Boolean).join(" / ")}` : ""} (name starts with PMCC or IMCC)</div>
         <input ref={fileInput} type="file" accept=".xlsx" multiple hidden onChange={(e) => { void intake(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
       </div>
       {loadError && <div role="alert" style={{ color: "#b3261e", fontSize: 13, padding: "0 4px 6px" }}>{loadError}</div>}
-      <button type="button" onClick={() => void useSamples()} title="Load the PMCC and IMCC sample files and show the output" style={{ ...tab(false, "#DDEBFA"), justifyContent: "center", border: "1px solid #B9D2EE", fontSize: 13 }}>
-        <span aria-hidden>▶</span><span><b>Use sample files</b></span>
+      <button type="button" onClick={() => void useSamples()} title="Opens the practice project with the PMCC and IMCC sample files. It is kept apart from your projects." style={{ ...tab(false, "#DDEBFA"), justifyContent: "center", border: "1px solid #B9D2EE", fontSize: 13 }}>
+        <span aria-hidden>▶</span><span><b>Use sample files</b> (practice)</span>
       </button>
         <div style={{ fontSize: 12, padding: "4px 6px 0" }}>
           Samples:{" "}
@@ -383,7 +402,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => setPeek(false), [pathname]);
   // The SLD editor fills the window; its own panels need the room, so the main sidebar starts as icons there.
   const isEditor = pathname === "/editor";
-  const wide = !["/", "/load-flow", "/format/pmcc", "/format/imcc"].includes(pathname); // text pages keep a readable line length
+  const wide = !["/dashboard", "/load-flow", "/format/pmcc", "/format/imcc"].includes(pathname); // text pages keep a readable line length
   // View B and the editor start without the sidebar; a narrow screen has no room to pin it.
   const pinned = !narrow && (isEditor ? navPins.editor ?? false : navPins.main ?? view !== "b");
   const pin = (on: boolean) => { const v = { ...navPins, [isEditor ? "editor" : "main"]: on }; setNavPins(v); try { localStorage.setItem(NAV_KEY, JSON.stringify(v)); } catch { /* ignore */ } };
@@ -395,17 +414,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <TopBar
         view={view} setView={setView} pmcc={loadList?.fileName ? (rawList?.fileName ?? loadList.fileName) : undefined} imcc={imccList?.fileName}
         onSearch={() => setPaletteOpen(true)} onExport={onExport} hasList={!!loadList} hasImcc={!!imccList}
-        page={pageOf(pathname)} chips={crumbChips} navShown={pinned || peek} onPeek={() => { if (!pinned) setPeek(true); }} onUnpin={pinned ? () => { pin(false); setPeek(false); } : undefined}
+        place={ecr ? <PlaceBar /> : undefined} page={pageOf(pathname)} chips={crumbChips} navShown={pinned || peek} onPeek={() => { if (!pinned) setPeek(true); }} onUnpin={pinned ? () => { pin(false); setPeek(false); } : undefined}
       />
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <SideNav pinned={pinned} peek={peek} setPeek={setPeek} canPin={!narrow} setPinned={(on) => { pin(on); setPeek(!on); }}>
         {modern && (
-          <GuidedSidebar pathname={pathname} inputBox={inputBox} badges={badges} autoFeeders={autoFeeders} setAutoFeeders={setAutoFeeders} />
+          <GuidedSidebar pathname={pathname} tree={<ProjectTree />} inputBox={inputBox} badges={badges} autoFeeders={autoFeeders} setAutoFeeders={setAutoFeeders} />
         )}
         {!modern && <>
+          <ProjectTree />
           {inputBox}
           <div style={heading}>General</div>
-          <Link href="/" style={tab(pathname === "/", "#E6E1D6")} title="Home"><span aria-hidden>🏠</span><span>Home</span></Link>
+          <Link href="/dashboard" style={tab(pathname === "/dashboard", "#E6E1D6")} title="Load list files and the method of the calculations"><span aria-hidden>🏠</span><span>Dashboard</span></Link>
 
           <Link href="/load-list" style={tab(pathname === "/load-list", PMCC_ACTIVE, PMCC_BAR)} title="Load list: type, paste and change the PMCC and IMCC loads in a sheet" aria-current={pathname === "/load-list" ? "page" : undefined}><span aria-hidden>🧾</span><span>Load list</span></Link>
 
@@ -464,7 +484,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </SideNav>
         {isEditor ? <div style={{ flex: 1, minWidth: 0, position: "relative" }}>{children}</div> : <div style={{ flex: 1, minWidth: 0, padding: "6px 10px", overflowX: modern ? "auto" : undefined }}>{/* a wide table scrolls here, not the whole page */}
           <div style={{ maxWidth: wide ? "none" : 1100, margin: "0 auto" }}>
-            {children}
+            <Fragment key={plant.turn}>{children}</Fragment>
           </div>
         </div>}
       </div>
