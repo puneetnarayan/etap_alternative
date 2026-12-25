@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   addConnected, addEquipment, addSheet, align, autoConnect, commit, copy, distribute, editEquipment, exampleProject, group, lookup, move, moveToSheet, newId, newProject, nowIso, parseEditorProject, paste, problems,
   redo, remove, removeSheet, renderSheetSvg, rotate, setLayer, sheetUnits, startHistory, undo, ungroup, type Clip, type EditorProject, type History, type Pt, type SymbolStyle,
@@ -92,21 +92,24 @@ export default function Editor() {
   }, [saveNow]);
 
   /* ----------------------------------------- opening and changing ---------------------------------------- */
-  const fit = useCallback((p?: EditorProject | null, sheet?: string) => {
-    const doc = p ?? histRef.current?.present, r = holder.current?.querySelector("svg[role=application]")?.getBoundingClientRect() ?? holder.current?.getBoundingClientRect();
+  const fit = useCallback((sheet?: string) => {
+    const doc = histRef.current?.present, r = holder.current?.querySelector("svg[role=application]")?.getBoundingClientRect() ?? holder.current?.getBoundingClientRect();
     const s = doc?.sheets.find((x) => x.id === (sheet ?? sheetId)) ?? doc?.sheets[0];
     if (!s || !r || r.width < 50) return;
     const u = sheetUnits(s), k = Math.min((r.width - 24) / u.w, (r.height - 24) / u.h);
     setView({ k, x: (r.width - u.w * k) / 2, y: (r.height - u.h * k) / 2 });
   }, [sheetId]);
+  // Fitting on open and on a change of sheet waits until the panels are on the page: they decide how wide the drawing is.
+  const [fitSheet, setFitSheet] = useState<{ id: string } | null>(null);
   const fitRef = useRef(fit);
   fitRef.current = fit;
+  useLayoutEffect(() => { if (fitSheet) fitRef.current(fitSheet.id); }, [fitSheet]);
 
   const show = useCallback((p: EditorProject, r: number, stored: boolean) => {
     rev.current = r; blocked.current = false; savedProject.current = stored ? p : null;
     setHist(startHistory(p)); setSheetId(p.sheets[0].id); setSelection(NONE); setTool({ kind: "select" }); setDialog(null); setSaveState(stored ? "saved" : "unsaved");
     if (stored) lastProject.set(p.id);
-    requestAnimationFrame(() => fitRef.current(p, p.sheets[0].id));
+    setFitSheet({ id: p.sheets[0].id });
   }, [setHist]);
   const switchTo = async (p: EditorProject) => { await saveNow(); if (stuck()) return; show(p, 0, false); };
   /** True when the open project could not be saved: replacing it would lose work. */
@@ -299,7 +302,7 @@ export default function Editor() {
       </div>
       {project && (
         <div className="sheets">
-          <div role="tablist" aria-label="Sheets" style={{ display: "flex" }}>{project.sheets.map((s) => <button key={s.id} type="button" role="tab" aria-selected={s.id === sheetId} onClick={() => { setSheetId(s.id); setSelection(NONE); requestAnimationFrame(() => fitRef.current(null, s.id)); }}>{s.name}</button>)}</div>
+          <div role="tablist" aria-label="Sheets" style={{ display: "flex" }}>{project.sheets.map((s) => <button key={s.id} type="button" role="tab" aria-selected={s.id === sheetId} onClick={() => { setSheetId(s.id); setSelection(NONE); setFitSheet({ id: s.id }); }}>{s.name}</button>)}</div>
           <button type="button" title="Add a sheet" aria-label="Add a sheet" onClick={() => { const r = addSheet(project); apply(r.project); setSheetId(r.id); setSelection(NONE); }}>+</button>
           {project.sheets.length > 1 && <button type="button" onClick={() => setDialog("sheet")}>Remove sheet</button>}
         </div>
