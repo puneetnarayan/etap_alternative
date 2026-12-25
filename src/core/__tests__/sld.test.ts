@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DESIGN_BASIS, DEFAULT_OPTIONS, sanitizeDesignBasis, pngScale, svgFileText, parseLoadSheet, parseStarter, buildSld, ctPrimaryFor, feederSchedule, incomerRuleA, renderSetSvg, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
+import { EMPTY_HV_DATA, drawSet, sanitizeHvData, DEFAULT_DESIGN_BASIS, DEFAULT_OPTIONS, sanitizeDesignBasis, pngScale, svgFileText, parseLoadSheet, parseStarter, buildSld, ctPrimaryFor, feederSchedule, incomerRuleA, renderSetSvg, sizeTransformers, type RawLoadRow, type SizingOptions } from "..";
 
 const SQ3 = Math.sqrt(3);
 const row = (o: Partial<RawLoadRow>): RawLoadRow => ({ rowNumber: 2, description: "x", type: "", voltageV: 433, status: "W", ...o });
@@ -234,5 +234,59 @@ describe("SLD drawing", () => {
     const rowsOut = feederSchedule(m.sets[0]);
     expect(rowsOut).toHaveLength(4);
     expect(rowsOut.some((r) => r[2] === "Pump A2 (standby)")).toBe(true);
+  });
+});
+
+describe("SLD drawing, second style (HV side and relays)", () => {
+  const count = (s: string, t: string) => s.split(t).length - 1;
+  it("draws every transformer, coupler and feeder of the set, with the same LV figures as the model", () => {
+    const m = model(rows(), { incomerAcbA: 3200, couplerAcbA: 3200 });
+    const { svg } = drawSet(m, m.sets[0], { style: "ansi" });
+    expect(count(svg, ">INCOMER ACB<")).toBe(3);
+    expect(count(svg, ">3,200 A EDO<")).toBe(5); // 3 incomers, 2 couplers
+    expect(count(svg, ">87<")).toBe(3);
+    expect(count(svg, ">MPR<")).toBe(4); // one relay per feeder
+    expect(svg).toContain(">MCCB TM 3P<");
+    expect(svg).toContain(">ACB LSIG 4P<");
+    expect(svg).toContain(">750/1/1<");
+    expect(svg).toContain(">STANDBY<");
+    expect(svg).toContain("Fans &amp; Blowers");
+    expect(svg).not.toMatch(/undefined|NaN/);
+  });
+  it("shows TBP for what is not given, the typed value when given, escaped", () => {
+    const m = model();
+    const blank = drawSet(m, m.sets[0], { style: "ansi" }).svg;
+    expect(blank).toContain(">HV CB  TBP A<");
+    expect(blank).toContain(">Z% = TBP<");
+    const svg = drawSet(m, m.sets[0], { style: "ansi", hv: { ...EMPTY_HV_DATA, zPct: "6.25", hvCable: "3C<240>" } }).svg;
+    expect(svg).toContain(">Z% = 6.25<");
+    expect(svg).toContain("3C&lt;240&gt;");
+  });
+  it("one transformer alone: only its feeders, and where its couplers go", () => {
+    const m = model();
+    const { svg, width } = drawSet(m, m.sets[0], { style: "ansi", section: 1 });
+    expect(count(svg, ">INCOMER ACB<")).toBe(1);
+    expect(count(svg, ">MPR<")).toBe(m.sets[0].sections[1].feeders.length);
+    expect(svg).toContain(">to T1<");
+    expect(svg).toContain(">to bus T3<");
+    expect(width).toBeLessThan(drawSet(m, m.sets[0], { style: "ansi" }).width);
+  });
+  it("standby ON shows the same check as the first style; the first style is unchanged by the dispatcher", () => {
+    const m = model(rows(1000));
+    const svg = drawSet(m, m.sets[0], { style: "ansi", standbyOn: true }).svg;
+    expect(svg).toContain("OVER the limit");
+    expect(svg).toContain(">STANDBY 1,504 kVA<");
+    expect(svg).toContain(">OFF: standby ON<");
+    expect(drawSet(m, m.sets[0], { standbyOn: true }).svg).toBe(renderSetSvg(m, m.sets[0], { standbyOn: true }).svg);
+  });
+  it("a load with no breaker selection is marked REVIEW, and stored HV values are cleaned", () => {
+    const m = model();
+    const f = m.sets[0].sections[0].feeders[0];
+    f.breaker = { kind: "REVIEW", status: "review", message: "x" };
+    const { svg } = drawSet(m, m.sets[0], { style: "ansi" });
+    expect(svg).toContain(">REVIEW<");
+    expect(svg).toContain(`>${Math.round(f.designA).toLocaleString("en-US")} A req.<`);
+    expect(sanitizeHvData({ hvBusA: "123456789012", zPct: 6, other: "x" })).toEqual({ ...EMPTY_HV_DATA, hvBusA: "12345678" });
+    expect(sanitizeHvData(null)).toEqual(EMPTY_HV_DATA);
   });
 });

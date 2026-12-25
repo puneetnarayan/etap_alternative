@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { boqMatrixTables, equipmentLines, feederSchedule, fmtInt, fmtPct, renderSetSvg, type SldModel } from "@/core";
+import { boqMatrixTables, drawSet, equipmentLines, feederSchedule, fmtInt, fmtPct, type SldModel } from "@/core";
 import { Tabs } from "../chrome";
+import { HvPanel, SectionButtons, StyleButtons, type SldStyleState } from "./SldStyle";
 import { BORDER, BoqMatrixView, FeederTable } from "./SldParts";
 
 type Tab = "drawing" | "schedule" | "boq" | "notes";
@@ -10,6 +11,7 @@ type Transform = { s: number; x: number; y: number };
 const ONE: Transform = { s: 1, x: 0, y: 0 };
 
 export interface WorkspaceProps {
+  st: SldStyleState;
   model: SldModel; levels: number[]; V: number; setVoltage: (v: number) => void;
   standbyOn: boolean; setStandbyOn: (on: boolean) => void;
   busy: boolean; status: { kind: "idle" | "busy" | "done" | "error"; text?: string };
@@ -25,16 +27,18 @@ const toggle = (on: boolean) => ({
 /** View B: sets list on the left, zoom and pan in the middle (tabs: Drawing / Feeder schedule / BOQ matrix / Notes), options and downloads on the right. */
 export default function SldWorkspace(p: WorkspaceProps) {
   const { model } = p;
+  const { style, hv } = p.st;
   const [tab, setTab] = useState<Tab>("drawing");
   const [setIdx, setSetIdx] = useState(model.sets[0]?.index ?? 1);
   const [t, setT] = useState<Transform>(ONE);
   const view = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const set = model.sets.find((x) => x.index === setIdx) ?? model.sets[0];
-  useEffect(() => { setT(ONE); }, [setIdx, p.standbyOn]);
+  const section = set ? p.st.sectionOf(set.index) : undefined;
+  useEffect(() => { setT(ONE); }, [setIdx, p.standbyOn, style, section]);
   useEffect(() => { if (!model.sets.some((x) => x.index === setIdx)) setSetIdx(model.sets[0]?.index ?? 1); }, [model, setIdx]);
 
-  const svg = useMemo(() => (set ? renderSetSvg(model, set, { standbyOn: p.standbyOn }).svg : ""), [model, set, p.standbyOn]);
+  const svg = useMemo(() => (set ? drawSet(model, set, { standbyOn: p.standbyOn, style, hv, section }).svg : ""), [model, set, p.standbyOn, style, hv, section]);
   const sched = useMemo(() => (set ? feederSchedule(set) : []), [set]);
   const boq = useMemo(() => (tab === "boq" ? boqMatrixTables(model, equipmentLines(model)) : null), [tab, model]);
 
@@ -124,6 +128,9 @@ export default function SldWorkspace(p: WorkspaceProps) {
 
       <aside aria-label="Options" style={{ ...panel, width: 270, flexShrink: 0 }}>
         <b>Options</b>
+        <div style={{ margin: "4px 0" }}><div style={{ fontSize: 12, marginBottom: 3 }}>Drawing style</div><StyleButtons st={p.st} column /></div>
+        {set && <SectionButtons st={p.st} set={set} />}
+        <HvPanel st={p.st} />
         {p.levels.length > 1 && p.levels.map((v) => (
           <label key={v} style={row}><input type="radio" name="ws-voltage" checked={p.V === v} onChange={() => p.setVoltage(v)} /> {v} V</label>
         ))}

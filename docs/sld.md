@@ -56,3 +56,12 @@ The drawing uses IEC 60617 style symbols, as the user chose: circuit-breaker (MC
 Sheet "BOQ matrix" of the equipment workbook (layout approved by the user from a sample image): ratings in the column headers (grouped by breaker type), transformer sets and their bus sections down the rows with a set total and an all-sets total, the quantity at each intersection (SUMIFS over the equipment schedule; standby feeders included; blank = 0). Four tables: (1) outgoing feeder breakers by type and rating, including the PMCC/IMCC feeder breakers; (2) CTs by primary rating, with the incomer, bus coupler and outgoing-feeder CTs (bus coupler rows added); (3) transformers, incomer ACBs and bus coupler ACBs by rating; (4) relays, starters, VFDs and PROFINET switches (per set), without a total because the items differ. Checked by LibreOffice recalculation (2893 cells, 0 differences).
 
 The SLD page has a checkbox "Show BOQ matrix" (off by default) that shows the same four tables below the drawings; the tables and the workbook sheet come from one function (`boqMatrixTables` in `src/core/boq-matrix.ts`), so the numbers are identical.
+
+## Second style (HV side and relays)
+
+The SLD page has two drawing styles (buttons "Drawing style", kept in the browser): style 1 as described above, and style 2 after a reference drawing given by the user (`src/core/sld-ansi-svg.ts`, dispatcher `drawSet`). Style 2 is vertical: HV bus, draw-out HV breaker, CTs with 50/51 and 50G, HV cable, isolator, transformer with 50/51, 51N and 87 tripping the lockout relay 86, LV CT, incomer ACB, LV bus, feeders. The symbols are ANSI/IEEE style, drawn from the reference picture and general knowledge (no copy of the standard was available): to be checked by the user.
+
+- The LV side (sections, loads, breakers, CT ratios, relays, starters, standby check) comes from the same model as style 1. Style 1 is unchanged.
+- The HV side is **not project data**. Twelve boxes on the page (HV bus, breaker, CTs, cable, isolator, impedance, LV bus ratings) take free text, the same for every transformer; blank is drawn as "TBP" (to be provided). Nothing is calculated or checked from them, and the Excel files and BOQ do not include HV equipment.
+- The relay functions, the trips (86 trips the HV breaker only) and the delta / earthed-star connection are copied from the reference drawing: to be confirmed for the project.
+- A set is wide, so one transformer can be shown alone, and the PDF has one A3 sheet per set followed by one sheet per transformer. File names end with `_style2`.
