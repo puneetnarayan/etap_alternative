@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Projects / departments, ECRs, PMCCs, IMCCs and transformers** (`docs/projects.md`). The app opens on the Projects page. A project holds ECRs; an ECR holds
+  any number of PMCCs and IMCC lists, and its transformers. The ECR page shows which PMCC feeds each IMCC incomer (Incomer 1 and 2 can come from different
+  PMCCs), the loading, and a transformer table for tag, voltage ratio, vector group, impedance, make and remarks. Rename, copy, move, delete; Excel overview.
+  Projects stay in this browser; save a project file to keep a backup or to open it on another computer. **Lists already in the browser move into "My project"**.
+- The sample files are a separate practice project, not counted in the projects. The former Home page is now "Dashboard" (`/dashboard`).
+- **Transformer sizing settings are kept per PMCC.** Before, opening the Transformer sizing page set them back to the defaults.
 - **Excel back into the table:** drop an edited Excel file on the PMCC or IMCC load list. The table takes it over and marks changed cells, their columns and
   rows, and new rows; pointing at a cell shows the value before. One undo brings the old list back.
 - **IMCC single-line diagram:** one drawing per IMCC with every placed feeder, Incomer 1 at the left, bus coupler and Incomer 2 at the right end. PDF, SVG, PNG.

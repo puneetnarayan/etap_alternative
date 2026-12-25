@@ -30,7 +30,9 @@ export const EXPORT_ITEMS: ExportItem[] = [
 
 export interface PageInfo { href: string; label: string; section: string; keywords: string }
 export const PAGES: PageInfo[] = [
-  { href: "/", label: "Dashboard", section: "Overview", keywords: "home start summary open items" },
+  { href: "/", label: "Projects", section: "Overview", keywords: "home start departments ecr open save file practice" },
+  { href: "/ecr", label: "ECR", section: "Overview", keywords: "electrical control room panels pmcc imcc transformers trafo supply report" },
+  { href: "/dashboard", label: "Dashboard", section: "Overview", keywords: "summary open items load list files method standards" },
   { href: "/load-list", label: "Load list", section: "Inputs", keywords: "sheet excel grid edit rows columns loads pmcc imcc type paste" },
   { href: "/design-basis", label: "Design basis", section: "Inputs", keywords: "settings assumptions voltage multiplier starting mpcb ct profinet incomer" },
   { href: "/transformers", label: "Transformer sizing", section: "Sizing", keywords: "kva sets incomer bus coupler loading" },
@@ -51,6 +53,8 @@ const pastel = { blue: "#DDEBFA", blueBorder: "#B9D2EE", green: "#D5EFDD", green
 export function TopBar(p: {
   view: ViewKey; setView: (v: ViewKey) => void; pmcc?: string; imcc?: string;
   onSearch: () => void; onExport: (id: string) => void; hasList: boolean; hasImcc: boolean;
+  /** Project, ECR and panels in use, with their switches. */
+  place?: ReactNode;
   page?: PageInfo; chips: { text: string; tone: Badge["tone"] }[];
   navShown: boolean; onPeek: () => void; onUnpin?: () => void;
 }) {
@@ -74,10 +78,11 @@ export function TopBar(p: {
         onMouseEnter={() => { wait.current = setTimeout(p.onPeek, 120); }} onMouseLeave={() => clearTimeout(wait.current)} onMouseDown={() => clearTimeout(wait.current)}
         style={{ width: 34, padding: 0, fontSize: 18, lineHeight: "24px" }}
       >☰</button>
-      <b style={{ fontSize: 14 }}>⚡ Open Power Design</b>
-      {p.page && <Crumb info={p.page} chips={p.chips} />}
-      {modern && p.pmcc && <span style={chip} title={`PMCC load list: ${p.pmcc}`}>PMCC ✓</span>}
-      {modern && p.imcc && <span style={{ ...chip, background: "#E3F4F1", borderColor: "#9FD3CA" }} title={`IMCC load list: ${p.imcc}`}>IMCC ✓</span>}
+      {p.place ? <Link href="/" title="Open Power Design: all projects" aria-label="All projects" style={{ textDecoration: "none" }}>⚡</Link> : <b style={{ fontSize: 14 }}>⚡ Open Power Design</b>}
+      {p.place}
+      {p.page && <Crumb info={p.page} chips={p.chips} short={!!p.place} />}
+      {modern && !p.place && p.pmcc && <span style={chip} title={`PMCC load list: ${p.pmcc}`}>PMCC ✓</span>}
+      {modern && !p.place && p.imcc && <span style={{ ...chip, background: "#E3F4F1", borderColor: "#9FD3CA" }} title={`IMCC load list: ${p.imcc}`}>IMCC ✓</span>}
       <span style={{ flex: 1 }} />
       <span role="group" aria-label="Layout view" style={{ display: "inline-flex", gap: 4 }}>
         {VIEWS.map((v) => (
@@ -192,7 +197,7 @@ export function SideNav({ pinned, peek, setPeek, canPin, setPinned, children }: 
 
 /** Work-order sidebar (views A, B, C). */
 export function GuidedSidebar(p: {
-  pathname: string; inputBox: ReactNode;
+  pathname: string; tree: ReactNode; inputBox: ReactNode;
   badges: Record<string, Badge | undefined>; autoFeeders: boolean; setAutoFeeders: (on: boolean) => void;
 }) {
   const item = (href: string, icon: string, label: string, extra?: { tint?: boolean; muted?: boolean }) => {
@@ -212,7 +217,8 @@ export function GuidedSidebar(p: {
   return (
     <>
       <div style={{ clear: "right" }} />
-      {item("/", "🏠", "Dashboard")}
+      {p.tree}
+      {item("/dashboard", "🏠", "Dashboard")}
       {head("1 · Inputs")}
       <div style={{ marginBottom: 6 }}>{p.inputBox}</div>
       {item("/load-list", "🧾", "Load list")}
@@ -253,6 +259,9 @@ export function useTab<T extends string>(page: string, keys: readonly T[], initi
   return [tab, (k) => { setTab(k); try { sessionStorage.setItem(`opd:tab:${page}`, k); } catch { /* storage blocked */ } }];
 }
 
+/** Chooses the tab that a page opens with. */
+export const presetTab = (page: string, k: string) => { try { sessionStorage.setItem(`opd:tab:${page}`, k); } catch { /* storage blocked */ } };
+
 /** Tab bar (view C): active tab bold with a bottom accent; counts go in the label. Arrow keys, Home and End move between tabs. */
 export function Tabs<T extends string>({ tabs, value, onChange, inline }: { tabs: { key: T; label: string; title?: string }[]; value: T; onChange: (k: T) => void; /** Sits in a toolbar. */ inline?: boolean }) {
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -276,11 +285,11 @@ export function Tabs<T extends string>({ tabs, value, onChange, inline }: { tabs
 }
 
 /** Breadcrumb and status chips, in the top bar. */
-export function Crumb({ info, chips }: { info?: PageInfo; chips: { text: string; tone: Badge["tone"] }[] }) {
+export function Crumb({ info, chips, short }: { info?: PageInfo; /** Without the section. */ short?: boolean; chips: { text: string; tone: Badge["tone"] }[] }) {
   if (!info) return null;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#6b6a65" }}>
-      <span>{info.section} › <b style={{ color: "#222" }}>{info.label}</b></span>
+      <span>{short ? "" : `${info.section} › `}<b style={{ color: "#222" }}>{info.label}</b></span>
       {chips.map((c) => <span key={c.text} style={{ fontSize: 11, borderRadius: 9, padding: "1px 8px", ...TONES[c.tone] }}>{c.text}</span>)}
     </div>
   );

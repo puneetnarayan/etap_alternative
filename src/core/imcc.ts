@@ -253,7 +253,7 @@ function busOf(loads: LoadResult[], a: MccAssumptions): BusResult {
 export function designImccs(
   loads: readonly ImccLoad[],
   a: MccAssumptions = DEFAULT_MCC_ASSUMPTIONS,
-  opts: { maxIncomerA?: number; /** Own rating of single IMCCs (A), by number: 1 = IMCC-01. */ ownIncomerA?: Readonly<Record<number, number>>; acbMaxLoading?: number; voltageV?: number } = {},
+  opts: { maxIncomerA?: number; /** Own rating of single IMCCs (A), by number: 1 = IMCC-01. */ ownIncomerA?: Readonly<Record<number, number>>; acbMaxLoading?: number; voltageV?: number; /** Number of the first IMCC in its tag (default 1): several lists of one ECR are numbered through. */ firstNumber?: number } = {},
 ): ImccDesignSet {
   const maxA = opts.maxIncomerA ?? MAX_INCOMER_A;
   const acbMaxLoading = opts.acbMaxLoading ?? DEFAULT_ACB_MAX_LOADING;
@@ -308,7 +308,7 @@ export function designImccs(
 
   const imccs: ImccDesign[] = byImcc.map((ls, i) => {
     const bus = busOf(ls, a);
-    const tag = `IMCC-${String(i + 1).padStart(2, "0")}`;
+    const tag = `IMCC-${String(i + (opts.firstNumber ?? 1)).padStart(2, "0")}`;
     const incomer1 = incomerAcb(acbOf(i), bus.workingA > 0);
     const imccIssues: ImccDesign["issues"] = [];
     if (bus.workingA > 0 && bus.designA > limitOf(i) + 1e-9) imccIssues.push({ severity: "warning", message: `${tag}: design current ${bus.designA.toFixed(0)} A is above ${limitOf(i).toFixed(0)} A (${acbOf(i)} A ACB at ${(acbMaxLoading * 100).toFixed(0)} % maximum loading): engineering review required.` });

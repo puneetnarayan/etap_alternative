@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { DEFAULT_OPTIONS, STANDARD_MCC_FEEDERS, buildSld, parseLoadSheet, type SizingOptions, type SldModel } from "@/core";
+import { buildSld, parseLoadSheet, voltageLevels, PANEL_OPTIONS, type SizingOptions, type SldModel } from "@/core";
 import type { MccAssumptions } from "@/core/mcc-breaker";
 import type { DesignBasisSettings } from "@/core/design-basis";
 import type { StoredLoadList } from "./loadListStore";
 import { loadSizing } from "./sizingStore";
 import { sizeCached } from "./sizeCached";
 
-export const SLD_FALLBACK_OPTIONS: SizingOptions = { ...DEFAULT_OPTIONS, ratingsKva: [2000], mccFeeders: STANDARD_MCC_FEEDERS };
+export const SLD_FALLBACK_OPTIONS: SizingOptions = PANEL_OPTIONS;
 
 /**
  * The one place that turns the load list, the Transformer sizing settings (kept for this tab) and the design basis into the SLD
@@ -24,11 +24,7 @@ export function useSldModel(a: { loadList: StoredLoadList | null; assumptions: M
   useEffect(() => { if (enabled) setStored(loadSizing()); }, [enabled, refreshKey]);
 
   const opts = stored?.opts ?? SLD_FALLBACK_OPTIONS;
-  const levels = useMemo(() => {
-    const present = [...new Set((rows ?? []).map((r) => r.voltageV).filter((v): v is number => v !== undefined))].sort((x, y) => x - y);
-    const chosen = stored?.voltages?.filter((v) => present.includes(v)) ?? [];
-    return chosen.length > 0 ? chosen : present.includes(433) || present.length === 0 ? [433] : [present[0]];
-  }, [rows, stored]);
+  const levels = useMemo(() => voltageLevels(rows ?? [], stored?.voltages), [rows, stored]);
   const V = voltage !== null && levels.includes(voltage) ? voltage : levels[0];
 
   const model: SldModel | null = useMemo(() => {
