@@ -431,6 +431,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
           <Link href="/load-list" style={tab(pathname === "/load-list", PMCC_ACTIVE, PMCC_BAR)} title="Load list: type, paste and change the PMCC and IMCC loads in a sheet" aria-current={pathname === "/load-list" ? "page" : undefined}><span aria-hidden>🧾</span><span>Load list</span></Link>
           <Link href="/equipment" style={tab(pathname === "/equipment", PMCC_ACTIVE, PMCC_BAR)} title="Equipment data of the ECR: transformers, PMCC, IMCC and the panels of the layout" aria-current={pathname === "/equipment" ? "page" : undefined}><span aria-hidden>🗂️</span><span>Equipment</span></Link>
+          <Link href="/connections" style={tab(pathname === "/connections", PMCC_ACTIVE, PMCC_BAR)} title="Connections: what supplies an item, what it supplies, and what is lost when it is switched off" aria-current={pathname === "/connections" ? "page" : undefined}><span aria-hidden>🔗</span><span>Connections</span></Link>
           <Link href="/library" style={tab(pathname === "/library", PMCC_ACTIVE, PMCC_BAR)} title="Library: your standard equipment, the same for all projects" aria-current={pathname === "/library" ? "page" : undefined}><span aria-hidden>📚</span><span>Library</span></Link>
 
           <div style={heading}>PMCC design</div>

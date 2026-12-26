@@ -31,3 +31,4 @@ export * from "./equipment";
 export * from "./feeder-rows";
 export * from "./equipment-library";
 export * from "./equipment-show";
+export * from "./connections";

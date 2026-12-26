@@ -134,11 +134,13 @@ export interface PmccSummary {
   /** Outgoings to IMCC incomers. */ outgoings: number;
   /** Load (kVA) of IMCCs whose Incomer 2 is here and Incomer 1 on another PMCC. Not in `kva`: it comes when that PMCC fails. */ alternateKva: number;
 }
-export interface ImccSummary { panel: string; index: number; tag: string; incomerA: number; workingA: number; designA: number; loading?: number; limit: number; feeds: { pmcc?: string; bus?: string; missing?: string }[]; sameBus: boolean; issues: number }
-export interface EcrSummary { pmccs: PmccSummary[]; imccs: ImccSummary[]; imccErrors: { panel: string; text: string }[]; trafos: TrafoRow[]; /** Breaker positions with their load, breaker, CT and relay. */ feeders: FeederRow[]; fixedFeeders: number; kva: number; worstPct?: number; checks: string[]; status: "empty" | "over" | "check" | "ok" }
+export interface ImccSummary { panel: string; index: number; tag: string; incomerA: number; workingA: number; designA: number; loading?: number; limit: number; feeds: { pmcc?: string; bus?: string; voltageV?: number; missing?: string }[]; sameBus: boolean; issues: number }
+/** A load of a load list that is on no bus of the design. */
+export interface OffLoad { panel: string; row: number; tag: string; load: string; duty: string; kw?: number; amps?: number; voltageV?: number; why: string }
+export interface EcrSummary { pmccs: PmccSummary[]; imccs: ImccSummary[]; imccErrors: { panel: string; text: string }[]; trafos: TrafoRow[]; /** Breaker positions with their load, breaker, CT and relay. */ feeders: FeederRow[]; off: OffLoad[]; fixedFeeders: number; kva: number; worstPct?: number; checks: string[]; status: "empty" | "over" | "check" | "ok" }
 
 export function summarizeEcr(ecr: Ecr, a: MccAssumptions = DEFAULT_MCC_ASSUMPTIONS, basis: DesignBasisSettings = DEFAULT_DESIGN_BASIS): EcrSummary {
-  const designs = designEcr(ecr.imccs, a), feeders = ecr.auto ? ecrFeeders(ecr, designs) : [], checks: string[] = [];
+  const designs = designEcr(ecr.imccs, a), feeders = ecr.auto ? ecrFeeders(ecr, designs) : [], checks: string[] = [], off: OffLoad[] = [];
   const models = new Map<string, SldModel[]>();
   const trafos: TrafoRow[] = [];
   const pmccs = ecr.pmccs.map((p): PmccSummary => {
@@ -151,6 +153,9 @@ export function summarizeEcr(ecr: Ecr, a: MccAssumptions = DEFAULT_MCC_ASSUMPTIO
     const opts = p.sizing?.opts ?? PANEL_OPTIONS;
     const ms = voltageLevels(parsed.rows, p.sizing?.voltages).map((v) => buildSld(sizeTransformers(parsed.rows, v, opts), parsed.rows, opts, { mcc: a, basis })).filter((m): m is SldModel => m !== null);
     models.set(p.id, ms);
+    const placed = new Set(ms.flatMap((m) => m.sets.flatMap((s) => s.sections.flatMap((x) => x.feeders.map((f) => f.rowNumber))))), levels = voltageLevels(parsed.rows, p.sizing?.voltages);
+    for (const r of parsed.rows) if (r.rowNumber <= p.list.sheet.length && !placed.has(r.rowNumber)) off.push({ panel: p.id, row: r.rowNumber, tag: r.tag?.trim() ?? "", load: r.description, duty: r.status === "S" ? "Standby" : "Working", kw: r.kw, amps: r.amps, voltageV: r.voltageV,
+      why: r.voltageV === undefined ? "No voltage in the load list" : !levels.includes(r.voltageV) ? `${r.voltageV} V: the design of this PMCC has transformers for ${levels.join(" and ")} V only` : "The transformer sizing could not count this load: see the messages there" });
     for (const m of ms) for (const s of m.sets) for (const x of s.sections) trafos.push({ key: trafoKey(p.id, m.voltageV, x.name), pmcc: p.id, voltageV: m.voltageV, set: s.index, bus: x.name, ratingKva: m.ratingKva, kva: x.kva, loadingPct: x.loadingPct, within: x.withinLimit });
     const sets = ms.flatMap((m) => m.sets);
     const fits = ms.every((m) => m.fits);
@@ -166,7 +171,7 @@ export function summarizeEcr(ecr: Ecr, a: MccAssumptions = DEFAULT_MCC_ASSUMPTIO
       const feeds = ([1, 2] as const).map((n) => {
         const pmcc = pmccOf(ecr, panel.id, i.index, n), all = (supplies.get(pmcc ?? "") ?? []).map((s) => s.find((x) => x.tag === i.tag && x.incomer === n)!);
         const hit = all.find((x) => x.bus);
-        return hit ? { pmcc, bus: hit.bus } : { pmcc, missing: i.bus.workingA <= 0 ? "no working load" : !pmcc ? "no PMCC in this ECR" : !ecr.auto ? "Automatic PMCC feeders is OFF" : all[0]?.missing ?? "the PMCC has no load list or no result" };
+        return hit ? { pmcc, bus: hit.bus, voltageV: models.get(pmcc!)![all.indexOf(hit)].voltageV } : { pmcc, missing: i.bus.workingA <= 0 ? "no working load" : !pmcc ? "no PMCC in this ECR" : !ecr.auto ? "Automatic PMCC feeders is OFF" : all[0]?.missing ?? "the PMCC has no load list or no result" };
       });
       const same = feeds[0].bus !== undefined && feeds[0].bus === feeds[1].bus && feeds[0].pmcc === feeds[1].pmcc;
       if (same) checks.push(`${i.tag}: both incomers are on the same bus.`);
@@ -178,11 +183,16 @@ export function summarizeEcr(ecr: Ecr, a: MccAssumptions = DEFAULT_MCC_ASSUMPTIO
   for (const p of pmccs) { if (p.error) checks.push(`${p.tag}: ${p.error}`); if (!p.fits) checks.push(`${p.tag}: the loads do not fit within the loading limits.`); }
   for (const e of imccErrors) checks.push(`${ecr.imccs.find((p) => p.id === e.panel)!.tag}: ${e.text}`);
   for (const i of imccs) if (i.loading !== undefined && i.loading > i.limit + 1e-9) checks.push(`${i.tag}: incomer loading ${(i.loading * 100).toFixed(1)} % is above the limit.`);
+  for (const { panel, set } of designs) if (set && panel.list) {
+    const placed = new Set(set.imccs.flatMap((i) => i.bus.loads.map((r) => r.load.srcRow)));
+    for (const l of loadsOf(panel.list.sheet).loads) if (!placed.has(l.srcRow)) off.push({ panel: panel.id, row: l.srcRow ?? 0, tag: l.tag ?? "", load: l.description, duty: l.status === "W" ? "Working" : l.status === "S" ? "Standby" : l.status === "SP" ? "Spare" : "No status", kw: l.kw, amps: l.ratedA,
+      why: l.status ? "The IMCC design could not place this load: see the messages there" : "No W, S or Spare in the load list, so it is not in the design" });
+  }
   const { rows, fixed } = feederRowsOf(ecr, models, designs, feeders, basis);
   const over = pmccs.some((p) => !p.fits) || imccs.some((i) => i.loading !== undefined && i.loading > i.limit + 1e-9);
   const worst = pmccs.map((p) => p.worstPct).filter((x): x is number => x !== undefined);
   const empty = ![...ecr.pmccs, ...ecr.imccs].some((p) => p.list);
-  return { pmccs, imccs, imccErrors, trafos, feeders: rows, fixedFeeders: fixed, kva: pmccs.reduce((n, p) => n + p.kva, 0), worstPct: worst.length ? Math.max(...worst) : undefined, checks, status: empty ? "empty" : over ? "over" : checks.length ? "check" : "ok" };
+  return { pmccs, imccs, imccErrors, trafos, feeders: rows, off, fixedFeeders: fixed, kva: pmccs.reduce((n, p) => n + p.kva, 0), worstPct: worst.length ? Math.max(...worst) : undefined, checks, status: empty ? "empty" : over ? "over" : checks.length ? "check" : "ok" };
 }
 
 /* ---------------------------------- file ----------------------------------- */
