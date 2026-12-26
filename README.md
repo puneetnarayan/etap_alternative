@@ -26,6 +26,7 @@ npm run dev
 - **IMCC Design** (`/imcc`): separate design from the IMCC load list (working loads, incomer limit 1000 A, number of IMCCs from the loads). Files are identified by name (PMCC... / IMCC...); linked to the PMCC design only by the sidebar switch "Automatic PMCC feeders". Samples: `public/PMCC_sample_load_list.xlsx`, `public/IMCC_sample_load_list.xlsx`. See `docs/imcc.md` and `OPEN_ITEMS.md`.
 - **Transformer sizing** (`/transformers`): add an Excel load list named PMCC... (top of the sidebar), get the number (2 or 3) and rating of 6.6 kV transformers, the load distribution per combination, and an Excel report. Rules: `docs/transformer-sizing.md`. Sample file: `public/PMCC_sample_load_list.xlsx`.
 - **Equipment** (`/equipment`): nameplate data, make and dimensions of transformers and panels, breakers, motors, VFDs, CTs and relays. See `docs/equipment.md`.
+- **Connections** (`/connections`): what supplies an item, what it supplies, and what loses its supply when it is switched off. See `docs/connections.md`.
 - **Library** (`/library`): your own standard equipment, entered once for all projects and put into the items you choose. It starts empty.
 - **MCC Load List / Breaker Selection** (`/mcc-load-list`, sidebar): builds an Excel workbook with currents and preliminary MCCB / EDO ACB selections from the load list. Rules: `docs/mcc-load-list.md`.
 - **SLD editor** (`/editor`): draw, connect and save your own single-line diagrams. Projects stay in your browser and in project files. See `docs/sld-editor.md`.
