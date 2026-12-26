@@ -7,14 +7,21 @@ app; the yellow cells are typed. Typed values are stored as they are. **Nothing 
   gives it that place: its size shows there, and details typed before come along. The app does not guess the match.
 - **PMCC / IMCC:** choose "Tag in layout app" to get the dimensions. Layout panels without a match are named below the table.
 - **Other panels:** all panels of the layout app that are not PMCC, PCC or IMCC (33 kV, 6.6 kV, VFD ...).
+- **Breakers, Motors, VFD / soft starters, CT / MPR:** one row per item of the load lists, with the results that the design already has. The breakers and CTs of the PMCC
+  incomers and bus couplers, the outgoings to the IMCCs and the ACBs of the IMCCs are listed as well. Not listed: the fixed PMCC/IMCC feeders of the transformer sizing
+  (an allowance without tags), loads that the design leaves out, and CTs of the IMCC incomers and couplers (the app has none).
+- **Tags:** details of a load are kept by its tag, within its PMCC or IMCC list. A load without a tag, or with a tag used twice in the ECR, is orange and takes no details
+  until the tag is put right in the load list. With another tag, or on another panel, a load starts without details; the old ones stay as "not in the design".
+- **Feeder values that turn orange:** nameplate rating of a breaker, kW of a motor or CT primary that differs from the design; nameplate current of a motor above, or rated
+  current of a VFD / soft starter below, the current that the design uses. A CT that is TBD in the design is not compared. Breaking capacity is only a note.
 - **Orange:** the nameplate kVA differs from the calculated rating, a tag is given twice, or the layout app does not have it.
 - **Missing** counts the main fields only (`needed` in `src/core/equipment.ts`). **Checked** is a typed name with a date, not a proof; a later change to an item clears it.
-- **Excel:** three sheets; change the yellow cells and bring the file back. Rows are found by the key in the last column. A cell made blank in Excel is cleared.
+- **Excel:** seven sheets; change the yellow cells and bring the file back. Rows are found by the key in the last column. A cell made blank in Excel is cleared.
   Changed cells turn green, and one undo takes all of them back.
 - An item that disappears from the design keeps its details, marked "not in the design".
 
-Step 1 of the equipment data. To come, each after approval: feeder equipment (breakers, motors, VFDs, CTs, relays), library and own fields, more fields on the SLD and in the
+Steps 1 and 2 of the equipment data. To come, each after approval: library and own fields, more fields on the SLD and in the
 ECR report. Cables wait for data.
 
-In the code: `src/core/equipment.ts`, `src/core/equipment-data-workbook.ts`, `src/app/equipment/`. Stored in `Ecr.equip` (database: `power.ecr_design.equipment`); tag, ratio, vector
+In the code: `src/core/equipment.ts`, `src/core/feeder-rows.ts`, `src/core/equipment-data-workbook.ts`, `src/app/equipment/`. Stored in `Ecr.equip` (database: `power.ecr_design.equipment`); tag, ratio, vector
 group, impedance, make and remarks of a transformer stay in `Ecr.trafos`, where the SLD and the ECR page read them.

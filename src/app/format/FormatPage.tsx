@@ -19,6 +19,7 @@ const COLUMNS: Record<Kind, { name: string; need: string; text: string }[]> = {
     { name: "kW rating (kW)", need: "Amps or kW", text: "Motor or load power. The current is calculated from it when no amps are given (the MCC and BOM tabs show it in a \"Calculated current\" column)." },
     { name: "Voltage level (V)", need: "Required", text: "433 or 690. Rows that do not match the selected transformer voltage are listed as excluded." },
     { name: "Duty/standby group", need: "Optional", text: "Loads with the same group name are placed on different transformer sections." },
+    { name: "Tag", need: "Optional", text: "Own tag of the load, for example CWP-01. It changes no result. The Equipment page keeps the details of a load by its tag, so every load needs its own." },
   ],
   IMCC: [
     { name: "Description", need: "Required", text: "Name of the load or feeder." },
@@ -28,6 +29,7 @@ const COLUMNS: Record<Kind, { name: string; need: string; text: string }[]> = {
     { name: "kW rating (kW)", need: "Amps or kW", text: "Motor or load power. A number that cannot be read (e.g. \"-\") is flagged." },
     { name: "Voltage level (V)", need: "Required", text: "433 (the IMCC voltage). A row at another voltage is not placed." },
     { name: "Duty/standby group", need: "Optional", text: "Standby and spare rows stay with the IMCC of their group; a group with standby but no working load is flagged." },
+    { name: "Tag", need: "Optional", text: "Own tag of the load, for example CWP-01. It changes no result. The Equipment page keeps the details of a load by its tag, so every load needs its own." },
   ],
 };
 

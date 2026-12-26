@@ -1,3 +1,4 @@
+import { feederRowsOf, type FeederRow } from "./feeder-rows";
 import { sanitizeEquip, type LayoutItem } from "./equipment";
 import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "./design-basis";
 import { INCOMER_ACB_OPTIONS, DEFAULT_ACB_MAX_LOADING, DEFAULT_INCOMER_ACB_A, appendFeedersToSheet, designImccs, imccFeederRows, type ImccDesignSet, type ImccFeederRow } from "./imcc";
@@ -59,7 +60,7 @@ export function pmccOf(ecr: Pick<Ecr, "pmccs" | "feeds">, imccPanel: string, ind
 export function copyEcr(ecr: Ecr, name = ecr.name): Ecr {
   const ids = new Map([...ecr.pmccs.map((p) => [p.id, newKey("p")] as const), ...ecr.imccs.map((p) => [p.id, newKey("i")] as const)]);
   const id = (x: string) => ids.get(x) ?? x;
-  const item = (k: string) => { const [sort, x, ...rest] = k.split("|"); return [sort, id(x), ...rest].join("|"); };
+  const item = (k: string) => k.split("|").map(id).join("|");
   return {
     ...structuredClone(ecr), shared: undefined, id: newKey("e"), name,
     pmccs: ecr.pmccs.map((p) => ({ ...structuredClone(p), id: id(p.id) })), imccs: ecr.imccs.map((p) => ({ ...structuredClone(p), id: id(p.id) })),
@@ -82,7 +83,7 @@ export function takePanel(ecr: Ecr, id: string): Ecr {
 export function putPanel(from: Ecr, id: string, to: Ecr, newId = newKey("p")): Ecr {
   const free = (tag: string, prefix: string, used: string[]) => (used.some((u) => u.toLowerCase() === tag.toLowerCase()) ? nextTag(prefix, used) : tag);
   const p = from.pmccs.find((x) => x.id === id), i = from.imccs.find((x) => x.id === id);
-  const equip = { ...(to.equip ?? {}), ...Object.fromEntries(Object.entries(from.equip ?? {}).filter(([k]) => !k.startsWith("l|") && k.split("|")[1] === id).map(([k, v]) => { const [sort, , ...rest] = k.split("|"); return [[sort, newId, ...rest].join("|"), { ...v }]; })) };
+  const equip = { ...(to.equip ?? {}), ...Object.fromEntries(Object.entries(from.equip ?? {}).filter(([k]) => !k.startsWith("l|") && !k.includes("|@out|") && k.split("|")[1] === id).map(([k, v]) => { const [sort, , ...rest] = k.split("|"); return [[sort, newId, ...rest].join("|"), { ...v }]; })) };
   if (p) {
     const n = { ...structuredClone(p), id: newId, tag: free(p.tag, "PMCC", to.pmccs.map((x) => x.tag)) };
     const mine = Object.entries(from.trafos).filter(([k]) => k.startsWith(`${id}|`)).map(([k, v]) => [n.id + k.slice(id.length), { ...v }] as const);
@@ -134,7 +135,7 @@ export interface PmccSummary {
   /** Load (kVA) of IMCCs whose Incomer 2 is here and Incomer 1 on another PMCC. Not in `kva`: it comes when that PMCC fails. */ alternateKva: number;
 }
 export interface ImccSummary { panel: string; index: number; tag: string; incomerA: number; workingA: number; designA: number; loading?: number; limit: number; feeds: { pmcc?: string; bus?: string; missing?: string }[]; sameBus: boolean; issues: number }
-export interface EcrSummary { pmccs: PmccSummary[]; imccs: ImccSummary[]; imccErrors: { panel: string; text: string }[]; trafos: TrafoRow[]; kva: number; worstPct?: number; checks: string[]; status: "empty" | "over" | "check" | "ok" }
+export interface EcrSummary { pmccs: PmccSummary[]; imccs: ImccSummary[]; imccErrors: { panel: string; text: string }[]; trafos: TrafoRow[]; /** Breaker positions with their load, breaker, CT and relay. */ feeders: FeederRow[]; fixedFeeders: number; kva: number; worstPct?: number; checks: string[]; status: "empty" | "over" | "check" | "ok" }
 
 export function summarizeEcr(ecr: Ecr, a: MccAssumptions = DEFAULT_MCC_ASSUMPTIONS, basis: DesignBasisSettings = DEFAULT_DESIGN_BASIS): EcrSummary {
   const designs = designEcr(ecr.imccs, a), feeders = ecr.auto ? ecrFeeders(ecr, designs) : [], checks: string[] = [];
@@ -177,10 +178,11 @@ export function summarizeEcr(ecr: Ecr, a: MccAssumptions = DEFAULT_MCC_ASSUMPTIO
   for (const p of pmccs) { if (p.error) checks.push(`${p.tag}: ${p.error}`); if (!p.fits) checks.push(`${p.tag}: the loads do not fit within the loading limits.`); }
   for (const e of imccErrors) checks.push(`${ecr.imccs.find((p) => p.id === e.panel)!.tag}: ${e.text}`);
   for (const i of imccs) if (i.loading !== undefined && i.loading > i.limit + 1e-9) checks.push(`${i.tag}: incomer loading ${(i.loading * 100).toFixed(1)} % is above the limit.`);
+  const { rows, fixed } = feederRowsOf(ecr, models, designs, feeders, basis);
   const over = pmccs.some((p) => !p.fits) || imccs.some((i) => i.loading !== undefined && i.loading > i.limit + 1e-9);
   const worst = pmccs.map((p) => p.worstPct).filter((x): x is number => x !== undefined);
   const empty = ![...ecr.pmccs, ...ecr.imccs].some((p) => p.list);
-  return { pmccs, imccs, imccErrors, trafos, kva: pmccs.reduce((n, p) => n + p.kva, 0), worstPct: worst.length ? Math.max(...worst) : undefined, checks, status: empty ? "empty" : over ? "over" : checks.length ? "check" : "ok" };
+  return { pmccs, imccs, imccErrors, trafos, feeders: rows, fixedFeeders: fixed, kva: pmccs.reduce((n, p) => n + p.kva, 0), worstPct: worst.length ? Math.max(...worst) : undefined, checks, status: empty ? "empty" : over ? "over" : checks.length ? "check" : "ok" };
 }
 
 /* ---------------------------------- file ----------------------------------- */
