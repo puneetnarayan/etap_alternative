@@ -58,10 +58,63 @@ describe("equipment data", () => {
     const e = setEquip(ecr(), [{ key: "p|p1", id: "make", value: "A" }, { key: "l|33KV-01", id: "volt", value: "33 kV" }]), i = items(e);
     const back = async () => (await readExcelFile(await equipmentWorkbookBuffer("P", "E", i))) as unknown as { sheet: string; data: unknown[][] }[];
     const s = await back();
-    expect(readEquipment(s, i)).toEqual({ edits: [], cleared: 0, unknown: 0 });
+    expect(readEquipment(s, i)).toEqual({ edits: [], cleared: 0, unknown: 0, locked: 0 });
     const panels = s.find((x) => x.sheet === "PMCC and IMCC")!.data, h = panels.findIndex((r) => r.includes("Make")), row = panels[h + 1];
     row[panels[h].indexOf("Make")] = null; row[panels[h].indexOf("Busbar rating (A)")] = 4000; panels.push(panels[h].map(() => "foreign"));
-    expect(readEquipment(s, i)).toEqual({ edits: [{ key: "p|p1", id: "busbar", value: "4000" }, { key: "p|p1", id: "make", value: "" }], cleared: 1, unknown: 1 });
+    expect(readEquipment(s, i)).toEqual({ edits: [{ key: "p|p1", id: "busbar", value: "4000" }, { key: "p|p1", id: "make", value: "" }], cleared: 1, unknown: 1, locked: 0 });
     expect(readEquipment([{ sheet: "Sheet1", data: [["x"]] }], i)).toHaveProperty("error");
+  });
+});
+
+describe("feeder equipment", () => {
+  const H = ["Tag", "Description", "W/S", "Type", "Amps", "kW", "Voltage"];
+  const plant = (p: unknown[][], i: unknown[][]): Ecr => ({ ...newEcr("ECR-01"), equip: {}, pmccs: [{ id: "p1", tag: "PMCC-01", list: { fileName: "P.xlsx", sheet: [H, ...p] }, sizing: null }], imccs: [{ id: "i1", tag: "IMCC list-01", list: { fileName: "I.xlsx", sheet: [H, ...i] } }] });
+  const P = [["CWP-01", "Pump", "W", "DOL", null, 90, 433], ["FAN-01", "Fan", "W", "VFD", null, 160, 433], ["SS-01", "Mill", "S", "DOL", null, 250, 433], ["L-01", "Lighting", "W", "Feeder", 200, null, 433], [null, "No tag", "W", "DOL", null, 55, 433]];
+  const I = [["IP-01", "Small pump", "W", "RDOL", null, 11, 433], ["cwp-02", "A", "W", "DOL", null, 5, 433], ["CWP-02 ", "B", "W", "DOL", null, 5, 433], ["SP-1", "Spare", "Spare", "DOL", null, 5, 433]];
+  const kinds = (l: ReturnType<typeof items>, k: string) => l.filter((x) => x.kind === k);
+  it("lists each equipment once, with the results of the design", () => {
+    const e = plant(P, I), l = items(e), s = summarizeEcr(e);
+    expect(kinds(l, "motor").map((x) => x.name).sort()).toEqual(["CWP-01", "CWP-02", "FAN-01", "IP-01", "No tag", "SS-01", "cwp-02"]);
+    expect(kinds(l, "drive").map((x) => [x.name, x.calc.starter]).sort()).toEqual([["FAN-01", "VFD"], ["SS-01", "Soft starter"]]);
+    const main = s.trafos.length + s.feeders.filter((f) => f.id.startsWith("@bc|433")).length;
+    // 5 loads of the PMCC, 4 of the IMCC list, 2 outgoings to IMCC-01, its 3 ACBs, and the main ACBs of the PMCC
+    expect(kinds(l, "breaker").length).toBe(5 + 4 + 2 + 3 + main);
+    expect(kinds(l, "ct").length).toBe(5 + 4 + 2 + main);
+    expect(new Set(l.map((x) => x.key)).size).toBe(l.length);
+    expect(s.feeders.filter((f) => f.id.startsWith("@out")).map((f) => f.id).sort()).toEqual(["@out|i1|1|1", "@out|i1|1|2"]);
+    const pump = s.feeders.find((f) => f.tag === "CWP-01")!; // 90 kW, 415 V, 0.94 x 0.85: 156.7 A; x 1.25 = 195.9 A
+    expect(pump.amps).toBeCloseTo(90000 / (Math.sqrt(3) * 415 * 0.94 * 0.85), 6); expect(pump.breakerA).toBeGreaterThanOrEqual(195.9); expect(pump.ct).toBe(`${pump.ctA}/1/1`);
+    expect(s.feeders.find((f) => f.tag === "IP-01")!.ct).toBe("TBD");
+  });
+  it("missing and repeated tags are marked and take no details", () => {
+    const l = items(plant(P, I)).filter((x) => x.kind === "breaker" && x.locked);
+    expect(l.map((x) => x.name).sort()).toEqual(["CWP-02", "No tag", "cwp-02"]);
+    expect(l.every((x) => x.key.startsWith("x|") && x.differs._tag)).toBe(true);
+  });
+  it("details stay with the tag when the list is replaced or reordered, and are kept when the load goes", () => {
+    const key = "m|p1|=cwp-01", e = setEquip(plant(P, I), [{ key, id: "make", value: "M" }]);
+    const list = (rows: unknown[][]) => ({ ...e, pmccs: [{ ...e.pmccs[0], list: { fileName: "new.xlsx", sheet: [H, ...rows] } }] });
+    expect(items(list([...P].reverse())).find((x) => x.key === key)).toMatchObject({ name: "CWP-01", typed: { make: "M" } });
+    expect(items(list(P.slice(1))).find((x) => x.key === key)).toMatchObject({ gone: true, name: "CWP-01", typed: { make: "M" } });
+  });
+  it("values that do not fit the design are marked", () => {
+    const l = items(setEquip(plant(P, I), [["m|p1|=cwp-01", "kw", "110"], ["m|p1|=cwp-01", "amps", "150 A"], ["m|p1|=fan-01", "amps", "400"], ["d|p1|=fan-01", "amps", "100"], ["b|p1|=cwp-01", "rating", "63"], ["c|p1|=cwp-01", "ctratio", "50/1"], ["c|i1|=ip-01", "ctratio", "50/1"]].map(([key, id, value]) => ({ key, id, value }))));
+    const d = (k: string) => Object.keys(l.find((x) => x.key === k)!.differs);
+    expect(d("m|p1|=cwp-01")).toEqual(["kw"]); expect(d("m|p1|=fan-01")).toEqual(["amps"]); expect(d("d|p1|=fan-01")).toEqual(["amps"]); expect(d("b|p1|=cwp-01")).toEqual(["rating"]);
+    expect(d("c|p1|=cwp-01")).toEqual(["ctratio"]); expect(d("c|i1|=ip-01")).toEqual([]); // the design has no CT ratio there
+  });
+  it("tags change no result, and a copy keeps the details", () => {
+    const e = plant(P, I), bare = (r: unknown[][]) => r.map((x) => [null, ...x.slice(1)]), a = summarizeEcr(e), b = summarizeEcr(plant(bare(P), bare(I)));
+    expect(b.feeders.map((f) => [f.load, f.place, f.breaker, f.ct, f.amps])).toEqual(a.feeders.map((f) => [f.load, f.place, f.breaker, f.ct, f.amps]));
+    expect([b.kva, b.worstPct, b.checks]).toEqual([a.kva, a.worstPct, a.checks]);
+    const c = copyEcr(setEquip(e, [{ key: "b|p1|@out|i1|1|2", id: "make", value: "X" }, { key: "b|i1|=ip-01", id: "make", value: "Y" }]));
+    const l = items(c); expect(l.filter((x) => x.typed.make).map((x) => [x.name, !!x.gone]).sort()).toEqual([["IMCC-01 Incomer 2", false], ["IP-01", false]]);
+  });
+  it("Excel: seven sheets come back, rows without a tag take nothing", async () => {
+    const i = items(plant(P, I)), s = (await readExcelFile(await equipmentWorkbookBuffer("P", "E", i))) as unknown as { sheet: string; data: unknown[][] }[];
+    expect(s.length).toBe(7); expect(readEquipment(s, i)).toEqual({ edits: [], cleared: 0, unknown: 0, locked: 0 });
+    const m = s.find((x) => x.sheet === "Motors")!.data, h = m.find((r) => r.includes("Speed (rpm)"))!, put = (name: string, v: unknown) => { m.find((r) => r[h.indexOf("Load")] === name)![h.indexOf("Speed (rpm)")] = v; };
+    put("Pump", 1485); put("No tag", 990);
+    expect(readEquipment(s, i)).toEqual({ edits: [{ key: "m|p1|=cwp-01", id: "speed", value: "1485" }], cleared: 0, unknown: 0, locked: 1 });
   });
 });

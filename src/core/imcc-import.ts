@@ -1,7 +1,7 @@
 /**
  * Reads an IMCC load list. The input is the same layout as the PMCC load list (docs/imcc.md): header row with
  * Description, W/S, Type (RDOL/DOL/VFD/SS/Feeder), Amps rating (A), kW rating (kW), Voltage level (V) and an optional
- * Duty/standby group; first sheet only. Column reading and number parsing are the PMCC reader's (`parseLoadSheet`).
+ * Tag and Duty/standby group; first sheet only. Column reading and number parsing are the PMCC reader's (`parseLoadSheet`).
  * W and w are working, S standby, Spare (or SP) a spare feeder; a blank or other W/S value is kept and flagged.
  */
 import { newId, normalizeMethod, normalizeStatus, type ImccLoad } from "./imcc";
@@ -17,7 +17,7 @@ export function parseImccLoadList(sheet: readonly (readonly unknown[])[]): ImccI
     // parseLoadSheet reads W and S; "Spare" arrives as unrecognised text and is classified here.
     const status = r.status ?? normalizeStatus(r.statusText);
     return {
-      id: newId("load"), srcRow: r.rowNumber, description: r.description,
+      id: newId("load"), srcRow: r.rowNumber, ...(r.tag ? { tag: r.tag } : {}), description: r.description,
       kw: r.kw, ratedA: r.amps, voltageV: r.voltageV,
       status, statusText: r.status ? r.status : r.statusText,
       method: normalizeMethod(r.type), group: r.group, badFields: r.badFields,

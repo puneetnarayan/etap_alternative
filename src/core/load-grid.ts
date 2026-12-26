@@ -34,7 +34,7 @@ export const LOAD_FIELDS: Record<ListKind, LoadField[]> = {
   pmcc: fields([{ value: "DOL", label: "Motor" }, { value: "VFD", label: "Motor on VFD" }, { value: "Feeder", label: "Feeder" }], [{ value: "W", label: "Working" }, { value: "S", label: "Standby" }], ["433", "690"]),
   // The IMCC design does not read a starter column: its Type column says RDOL or soft starter.
   imcc: fields([{ value: "DOL", label: "DOL" }, { value: "RDOL", label: "RDOL" }, { value: "VFD", label: "VFD" }, { value: "SS", label: "Soft starter" }, { value: "Feeder", label: "Feeder" }],
-    [{ value: "W", label: "Working" }, { value: "S", label: "Standby" }, { value: "Spare", label: "Spare" }], ["433"]).filter((f) => f.id !== "starter" && f.id !== "tag"),
+    [{ value: "W", label: "Working" }, { value: "S", label: "Standby" }, { value: "Spare", label: "Spare" }], ["433"]).filter((f) => f.id !== "starter"),
 };
 
 const HEADERS: Record<LoadColumn, string> = {
@@ -158,7 +158,7 @@ export function cellFlags(sheet: Sheet, kind: ListKind): Map<number, Record<stri
   const rows = parseLoadSheet(sheet).rows;
   const flag = (row: number, id: LoadColumn, text: string) => { const f = out.get(row) ?? {}; f[id] ??= text; out.set(row, f); };
   const tags = new Map<string, number>();
-  if (kind === "pmcc") for (const r of rows) if (r.tag) tags.set(r.tag.toLowerCase(), (tags.get(r.tag.toLowerCase()) ?? 0) + 1);
+  for (const r of rows) if (r.tag) tags.set(r.tag.toLowerCase(), (tags.get(r.tag.toLowerCase()) ?? 0) + 1);
   for (const r of rows) {
     const n = r.rowNumber, bad = (f: string) => r.badFields?.includes(f);
     if (!r.description) flag(n, "description", "No description.");
@@ -169,8 +169,8 @@ export function cellFlags(sheet: Sheet, kind: ListKind): Map<number, Record<stri
     if (r.amps !== undefined && !(r.amps > 0)) flag(n, "amps", "Must be above 0.");
     if (r.voltageV === undefined) flag(n, "voltage", "No voltage.");
     if (r.kw === undefined && r.amps === undefined) { const feeder = /feeder/i.test(r.type); flag(n, feeder ? "amps" : "kw", feeder ? "Enter the current." : "Enter the kW or the current."); }
+    if (r.tag && tags.get(r.tag.toLowerCase())! > 1) flag(n, "tag", "This tag is used more than once.");
     if (kind === "pmcc") {
-      if (r.tag && tags.get(r.tag.toLowerCase())! > 1) flag(n, "tag", "This tag is used more than once.");
       if (!/dol|vfd|feeder|^ss$|soft/i.test(r.type)) flag(n, "type", r.type ? `"${r.type}" is not a known type.` : "No type.");
       if (/feeder/i.test(r.type) && r.kw !== undefined) flag(n, "kw", "A feeder is given in amperes. With a kW value it is calculated as a DOL motor.");
       if (r.statusText) flag(n, "status", `"${r.statusText}" is not Working or Standby.`);

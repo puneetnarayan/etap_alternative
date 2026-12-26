@@ -49,6 +49,8 @@ export interface ImccLoad {
   /** Row in the source sheet (1-based), for traceability. */
   srcRow?: number;
   sNo?: string;
+  /** From the optional Tag column; not used by the design. */
+  tag?: string;
   description: string;
   kw?: number;
   ratedA?: number;

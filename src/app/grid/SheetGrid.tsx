@@ -39,6 +39,8 @@ export interface SheetGridProps {
   nextRow: number;
   /** The rows are given: no empty line for a new one. */
   fixed?: boolean;
+  /** The first columns that stay in view when the table is moved sideways (as many as fit in less than half of it). */
+  pin?: number;
   /** `typed` is true for one cell filled by hand, false for paste, fill and clear. */
   onEdit: (edits: GridEdit[], typed: boolean) => void;
   groupTitles: Record<GridColumn["group"], string>;
@@ -75,7 +77,7 @@ export default function SheetGrid(p: SheetGridProps) {
   const [sort, setSort] = useState<{ id: string; down: boolean } | null>(null);
   const [head, setHead] = useState<{ id: string; x: number; y: number } | null>(null);
   const [fill, setFill] = useState<number | null>(null);
-  const [view, setView] = useState({ top: 0, h: 600 });
+  const [view, setView] = useState({ top: 0, h: 600, w: 0 });
   const drag = useRef<"cells" | "rows" | "fill" | null>(null);
 
   // Which rows are shown, in which order. It is worked out when a filter, the search or the number of rows changes, not after every value:
@@ -113,10 +115,14 @@ export default function SheetGrid(p: SheetGridProps) {
   const lefts = useMemo(() => { let x = NUM_W; return columns.map((c) => { const l = x; x += c.width; return l; }); }, [columns]);
   const width = (lefts.at(-1) ?? NUM_W) + (columns.at(-1)?.width ?? 0);
   const HEAD = 40;
+  let pins = Math.min(p.pin ?? 0, columns.length);
+  while (pins > 0 && lefts[pins - 1] + columns[pins - 1].width > view.w * 0.45) pins--;
+  const pinEnd = pins ? lefts[pins - 1] + columns[pins - 1].width : NUM_W;
+  const stick = (c: number): CSSProperties => (c < pins ? { position: "sticky", left: lefts[c], zIndex: 1, ...(c === pins - 1 ? { borderRight: "2px solid #b9b9b0" } : {}) } : {});
 
   useEffect(() => {
     const el = box.current!;
-    const f = () => setView({ top: el.scrollTop, h: el.clientHeight });
+    const f = () => setView({ top: el.scrollTop, h: el.clientHeight, w: el.clientWidth });
     const o = new ResizeObserver(f);
     o.observe(el); el.addEventListener("scroll", f, { passive: true }); f();
     return () => { o.disconnect(); el.removeEventListener("scroll", f); };
@@ -126,7 +132,8 @@ export default function SheetGrid(p: SheetGridProps) {
     if (!el) return;
     const y = q.r * H, x = lefts[q.c] ?? 0, w = columns[q.c]?.width ?? 0;
     if (y < el.scrollTop) el.scrollTop = y; else if (y + H + HEAD > el.scrollTop + el.clientHeight - 14) el.scrollTop = y + H + HEAD - el.clientHeight + 14;
-    if (x - NUM_W < el.scrollLeft) el.scrollLeft = x - NUM_W; else if (x + w > el.scrollLeft + el.clientWidth - 14) el.scrollLeft = x + w - el.clientWidth + 14;
+    if (q.c < pins) return;
+    if (x - pinEnd < el.scrollLeft) el.scrollLeft = x - pinEnd; else if (x + w > el.scrollLeft + el.clientWidth - 14) el.scrollLeft = x + w - el.clientWidth + 14;
   };
   const go = (q: Pos, extend = false) => { const n = clamp(q); setCur(n); if (!extend) setAnchor(n); show(n); };
 
@@ -261,7 +268,7 @@ export default function SheetGrid(p: SheetGridProps) {
 
   /* ------------------------------------------------ mouse ------------------------------------------------ */
   const posOf = (e: { clientX: number; clientY: number }): Pos => {
-    const b = box.current!, r = b.getBoundingClientRect(), x = e.clientX - r.left + b.scrollLeft, y = e.clientY - r.top + b.scrollTop - HEAD;
+    const b = box.current!, r = b.getBoundingClientRect(), near = e.clientX - r.left, x = near < pinEnd ? near : near + b.scrollLeft, y = e.clientY - r.top + b.scrollTop - HEAD;
     let c = lefts.findIndex((l, i) => x < l + columns[i].width);
     if (c < 0) c = columns.length - 1;
     return clamp({ r: Math.floor(y / H), c });
@@ -293,7 +300,7 @@ export default function SheetGrid(p: SheetGridProps) {
   const groups: { g: GridColumn["group"]; w: number }[] = [];
   for (const c of columns) { const g = groups.at(-1); if (g?.g === c.group) g.w += c.width; else groups.push({ g: c.group, w: c.width }); }
   const opts = edit?.menu && col ? options(col, edit.text, edit.all) : [];
-  const cellBox = edit && box.current ? (() => { const b = box.current!.getBoundingClientRect(); return { x: b.left + lefts[at.c] - box.current!.scrollLeft, y: b.top + HEAD + at.r * H - box.current!.scrollTop }; })() : null;
+  const cellBox = edit && box.current ? (() => { const b = box.current!.getBoundingClientRect(); return { x: b.left + lefts[at.c] - (at.c < pins ? 0 : box.current!.scrollLeft), y: b.top + HEAD + at.r * H - box.current!.scrollTop }; })() : null;
   const headCol = head && columns.find((c) => c.id === head.id);
   const values = headCol ? [...new Set(p.lines.map((l) => l.cells[headCol.id] ?? ""))].sort((a, b) => a.localeCompare(b, "en", { numeric: true })) : [];
   const wasCols = useMemo(() => new Set(p.lines.flatMap((l) => Object.keys(l.was ?? {}))), [p.lines]);
@@ -326,8 +333,8 @@ export default function SheetGrid(p: SheetGridProps) {
           <div className="sg-head" style={{ width }}>
             <div className="sg-r" aria-hidden><div className="sg-h sg-corner" style={{ width: NUM_W }} />{groups.map((g, i) => <div key={i} className={`sg-h sg-g-${g.g}`} style={{ width: g.w }}>{p.groupTitles[g.g]}</div>)}</div>
             <div className="sg-r" role="row"><div className="sg-h sg-corner" style={{ width: NUM_W }}>#</div>
-              {columns.map((c) => (
-                <div key={c.id} role="columnheader" className={`sg-h${wasCols.has(c.id) ? " was" : ""}`} style={{ width: c.width }} title={c.title}><span>{c.title}</span>
+              {columns.map((c, ci) => (
+                <div key={c.id} role="columnheader" className={`sg-h${wasCols.has(c.id) ? " was" : ""}`} style={{ width: c.width, ...stick(ci) }} title={c.title}><span>{c.title}</span>
                   <button type="button" tabIndex={-1} aria-label={`Sort or filter ${c.title}`} className={filters[c.id] !== undefined || sort?.id === c.id ? "on" : undefined} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHead(head?.id === c.id ? null : { id: c.id, x: r.left, y: r.bottom }); }}>▾</button>
                 </div>
               ))}
@@ -344,7 +351,7 @@ export default function SheetGrid(p: SheetGridProps) {
                   const label = choiceLabel(c, v);
                   return (
                     <div key={c.id} id={cellId(r, ci)} role="gridcell" aria-selected={inSel} aria-readonly={c.group === "out" || undefined} aria-invalid={flag ? true : undefined} data-col={c.id} title={was !== undefined ? `Before: ${choiceLabel(c, was) || "(blank)"}${flag ? `. ${flag}` : ""}` : flag ? `${label ? `${label}: ` : ""}${flag}` : label.length * 7 > c.width - 20 ? label : undefined}
-                      className={`sg-c ${c.group}${c.kind === "number" ? " n" : ""}${off ? " off" : ""}${flag ? " flag" : ""}${was !== undefined ? " was" : ""}${inSel && !here ? " sel" : ""}${inFill ? " fill" : ""}${here ? " here" : ""}${v === "" && label ? " auto" : ""}${c.layout ? " lay" : ""}`} style={{ width: c.width }}>
+                      className={`sg-c ${c.group}${c.kind === "number" ? " n" : ""}${off ? " off" : ""}${flag ? " flag" : ""}${was !== undefined ? " was" : ""}${inSel && !here ? " sel" : ""}${inFill ? " fill" : ""}${here ? " here" : ""}${v === "" && label ? " auto" : ""}${c.layout ? " lay" : ""}`} style={{ width: c.width, ...stick(ci) }}>
                       <span>{isNew && ci === 0 ? <i>Type or paste here</i> : off || (isNew && v === "") ? "" : label || (l.hints?.[c.id] ? <em>{l.hints[c.id]}</em> : "")}</span>
                       {hasMenu(c) && !off && c.group !== "out" && <b className="sg-dd" aria-hidden>▾</b>}
                       {fill === null && r === sel.r2 && ci === sel.c2 && !edit && !isNew && c.group !== "out" && <u className="sg-fill" title="Drag down to fill" aria-hidden />}
@@ -355,7 +362,7 @@ export default function SheetGrid(p: SheetGridProps) {
             );
           })}
           {edit && line && col && (
-            <input ref={input} className={`sg-input${col.kind === "number" ? " n" : ""}`} aria-label={`${col.title}, row ${at.r + 1}`} style={{ left: lefts[at.c], top: HEAD + at.r * H, width: col.width, height: H }}
+            <input ref={input} className={`sg-input${col.kind === "number" ? " n" : ""}`} aria-label={`${col.title}, row ${at.r + 1}`} style={{ left: lefts[at.c] + (at.c < pins ? box.current?.scrollLeft ?? 0 : 0), top: HEAD + at.r * H, width: col.width, height: H }}
               value={edit.text} onChange={(e) => setEdit({ text: e.target.value, menu: hasMenu(col), all: false, hi: col.free || col.group === "own" ? -1 : 0 })} onKeyDown={editKey} onBlur={() => finish()} autoComplete="off" spellCheck={false} />
           )}
         </div>
