@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { boqMatrixTables, drawSet, equipmentLines, feederSchedule, fmtInt, fmtPct, type SldModel } from "@/core";
 import { Tabs } from "../chrome";
+import ShowFieldsButton from "../equipment/ShowFields";
 import { HvPanel, SectionButtons, StyleButtons, type SldStyleState } from "./SldStyle";
 import { pickedAt, type Picked } from "./FeederEdit";
 import { BORDER, BoqMatrixView, FeederTable } from "./SldParts";
@@ -134,7 +135,7 @@ export default function SldWorkspace(p: WorkspaceProps) {
 
       <aside aria-label="Options" style={{ ...panel, width: 270, flexShrink: 0 }}>
         <b>Options</b>
-        <div style={{ margin: "4px 0" }}><div style={{ fontSize: 12, marginBottom: 3 }}>Drawing style</div><StyleButtons st={p.st} column /></div>
+        <div style={{ margin: "4px 0" }}><div style={{ fontSize: 12, marginBottom: 3 }}>Drawing style</div><StyleButtons st={p.st} column /><div style={{ marginTop: 5 }}><ShowFieldsButton type="pmcc" /></div></div>
         {set && <SectionButtons st={p.st} set={set} />}
         <HvPanel st={p.st} />
         {p.levels.length > 1 && p.levels.map((v) => (

@@ -1,9 +1,11 @@
 "use client";
 
+import ShowFieldsButton from "../equipment/ShowFields";
+import { useLibrary } from "../library/store";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { classifyFile, copyEcr, feedKey, fmtInt, fmtPct, newImcc, newKey, newPmcc, nextTag, putPanel, takePanel, type Ecr, type ListKind, type PanelList } from "@/core";
+import { classifyFile, copyEcr, feedKey, fmtInt, fmtPct, newImcc, newKey, reportTables, newPmcc, nextTag, putPanel, takePanel, type Ecr, type ListKind, type PanelList } from "@/core";
 import { presetTab } from "../chrome";
 import { publishTab } from "../keep";
 import SheetGrid, { type GridColumn, type GridEdit } from "../grid/SheetGrid";
@@ -26,6 +28,7 @@ const FIELDS = ["tag", "ratio", "vector", "impedance", "make", "remarks"] as con
 /** One ECR: its PMCCs, IMCCs, which PMCC feeds which IMCC, and its transformers. */
 export default function EcrPage() {
   const st = usePlant(), { project, ecr } = here(st), router = useRouter();
+  const book = useLibrary();
   const list = useMemo(() => (ecr ? [ecr] : []), [ecr]);
   const s = useSummaries(list)(ecr?.id ?? "");
   const [ask, setAsk] = useState<Question | null>(null);
@@ -78,7 +81,7 @@ export default function EcrPage() {
     const mine = edits.filter((x) => rows[x.row - 1] && (FIELDS as readonly string[]).includes(x.id));
     equip.set(mine.map((x) => ({ key: `t|${rows[x.row - 1].key}`, id: x.id, value: x.value })));
   };
-  const report = async () => { if (!s) return; const { ecrWorkbookBuffer } = await import("@/core/ecr-workbook"); download(await ecrWorkbookBuffer(project.name, ecr, s), `ECR_${fileBase(project.name)}_${fileBase(ecr.name)}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); };
+  const report = async () => { if (!s) return; const { ecrWorkbookBuffer } = await import("@/core/ecr-workbook"); download(await ecrWorkbookBuffer(project.name, ecr, s, book.lib), `ECR_${fileBase(project.name)}_${fileBase(ecr.name)}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); };
 
   const kpi = (label: string, value: ReactNode) => <div style={{ border: "1px solid #ddd", borderRadius: 8, padding: "2px 10px", background: "#fff", color: "#222" }}><small style={{ color: "#666", display: "block" }}>{label}</small><b style={{ fontSize: 17 }}>{value}</b></div>;
   const link = (text: string, run: () => void) => <button type="button" onClick={run} style={{ border: "none", background: "none", color: "#2A66B0", textDecoration: "underline", padding: "0 3px", font: "inherit" }}>{text}</button>;
@@ -90,7 +93,8 @@ export default function EcrPage() {
         <button type="button" onClick={() => addPanel("pmcc", null, true)} style={{ background: "#D5EFDD" }}>+ PMCC</button>
         <button type="button" onClick={() => addPanel("imcc", null, true)} style={{ background: "#D5EFDD" }}>+ IMCC list</button>
         {!project.practice && <button type="button" onClick={copyThis} title="A copy with all its panels, in the same project" style={{ background: "#DDEBFA" }}>⧉ Copy ECR</button>}
-        <button type="button" onClick={() => void report()} disabled={!s || s.status === "empty"} style={{ background: "#DDEBFA" }}>⬇ ECR report (Excel)</button>
+        <button type="button" onClick={() => void report()} disabled={!s || !book.ready || (s.status === "empty" && !reportTables(book.lib, ecr, s).length)} title={book.error || undefined} style={{ background: "#DDEBFA" }}>⬇ ECR report (Excel)</button>
+        <ShowFieldsButton type="pmcc" />
       </div>
       {project.practice && <p style={{ background: "#FFF1C9", color: "#222", padding: "3px 10px", borderRadius: 6, margin: "0 0 6px" }}>🎓 Practice project with the sample files. Nothing here is counted in your projects. {!ecr.pmccs.length && !ecr.imccs.length && "Click “Use sample files” in the sidebar to fill it."}</p>}
       {s && s.status !== "empty" && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 6 }}>

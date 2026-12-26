@@ -1,7 +1,9 @@
 import type { ImccDesign, LoadResult, SwitchState } from "./imcc";
 import { DEFAULT_DESIGN_BASIS, type DesignBasisSettings } from "./design-basis";
 import { feederMetering, imccNetwork, networkText } from "./imcc-network";
-import { circle, esc, fmt, line, rect, relaySymbol, SLD_COLORS as C, switchSymbol, text, wrap } from "./svg-parts";
+import { notesFor, type DrawNotes } from "./equipment-show";
+import { textLines } from "./sld";
+import { circle, fmt, line, rect, relaySymbol, sheet, SLD_COLORS as C, switchSymbol, text, wrap } from "./svg-parts";
 
 /**
  * Single-line diagram of one IMCC, in panel order: Incomer 1 (main supply) at the left end | every feeder of the list | bus coupler |
@@ -10,13 +12,14 @@ import { circle, esc, fmt, line, rect, relaySymbol, SLD_COLORS as C, switchSymbo
  */
 const COL = 84, X0 = 150, YB = 176, SRC = 34;
 
-export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number; basis?: DesignBasisSettings }): { svg: string; width: number; height: number } {
+export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number; basis?: DesignBasisSettings; notes?: DrawNotes }): { svg: string; width: number; height: number } {
   const loads = imcc.bus.loads, n = Math.max(loads.length, 1);
   const x1 = 84, first = X0 + 40, end = first + (n - 1) * COL + 52; // end of the main bus
   const xc = end + 60, x2 = xc + 130, width = x2 + 150;
   const basis = o.basis ?? DEFAULT_DESIGN_BASIS;
   const lines = Math.max(1, ...loads.map((l) => wrap(l.load.description, 12, 8).length));
-  const height = YB + 276 + lines * 12 + 97;
+  const more = Math.max(0, ...loads.map((l) => moreOf(l, o.notes).length));
+  const height = YB + 276 + lines * 12 + 97 + more * 11;
   const acb = imcc.incomer1.ratingA ? `EDO ACB ${fmt(imcc.incomer1.ratingA)} A` : "ACB: to be provided";
   const state = (x: number, y: number, s: SwitchState) => text(x, y, `Normally ${s}`, { size: 11, bold: true, anchor: "start", fill: s === "ON" ? C.ok : C.over });
   const incomer = (x: number, no: 1 | 2) =>
@@ -34,7 +37,7 @@ export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number; basis?: D
   g += text(first - 14, YB - 26, `${imcc.tag}, ${fmt(o.voltageV)} V`, { size: 14, bold: true, anchor: "start" });
   g += text(first - 14, YB - 11, `Working ${fmt(imcc.bus.workingKva)} kVA, ${fmt(imcc.bus.workingA)} A; design ${fmt(imcc.bus.designA)} A${load}`, { size: 11, anchor: "start", fill: imcc.loading !== undefined && imcc.loading > imcc.loadingLimit + 1e-9 ? C.over : C.text });
 
-  loads.forEach((l, i) => { g += feeder(l, first + i * COL, i + 1, height, basis); });
+  loads.forEach((l, i) => { g += feeder(l, first + i * COL, i + 1, height, basis, moreOf(l, o.notes)); });
   if (loads.length === 0) g += text(first, YB + 40, "No loads", { anchor: "start", fill: C.muted });
 
   [
@@ -45,10 +48,12 @@ export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number; basis?: D
     "Preliminary - not for construction. Cables, CTs of the incomers and bus coupler, and fault level are not covered.",
   ].forEach((t, i) => { g += text(24, height - 68 + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
   const label = `Single-line diagram of ${imcc.tag}: Incomer 1 at the left, ${loads.length} feeders, bus coupler and Incomer 2 at the right.`;
-  return { width, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(label)}"><rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>${g}</svg>` };
+  const typed = o.notes, x = imcc.index;
+  return sheet(width, height, label, g, typed && [`panel|${x}`, `@in|${x}|1`, `@in|${x}|2`, `@bc|${x}`].flatMap((k) => typed[k] ?? []));
 }
 
-function feeder(r: LoadResult, x: number, no: number, height: number, basis: DesignBasisSettings): string {
+const moreOf = (l: LoadResult, n?: DrawNotes) => notesFor(n, l.load.tag, l.load.description).flatMap((t) => textLines(t, 15, 3));
+function feeder(r: LoadResult, x: number, no: number, height: number, basis: DesignBasisSettings, more: string[]): string {
   const l = r.load, spare = l.status === "SP", standby = l.status === "S", dash = spare || standby ? "4 2" : "";
   let g = `<g data-row="${l.srcRow ?? "none"}"><rect class="hit" x="${x - 30}" y="${YB + 4}" width="${COL - 2}" height="${height - YB - 90}" fill="none" stroke="none"/>`;
   const b = r.breaker, y = YB;
@@ -83,5 +88,7 @@ function feeder(r: LoadResult, x: number, no: number, height: number, basis: Des
   if (standby) put("STANDBY", { size: 9.5, bold: true, fill: C.over });
   if (spare) put("SPARE", { size: 9.5, bold: true, fill: C.over });
   for (const t of wrap(l.description, 12, 8)) put(t, { size: 11 });
+  ty += 2;
+  for (const t of more) { g += text(x, ty, t, { size: 9.5 }); ty += 11; }
   return `${g}</g>`;
 }

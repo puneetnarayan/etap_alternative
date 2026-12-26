@@ -83,7 +83,8 @@ export const stateText = (i: EquipItem) => (i.gone ? "not in the design" : i.loc
 /** The number that a typed value starts with: "400/1/1" is 400, "1,250 A" is 1250. */
 const lead = (t: string | undefined) => { const m = /^\s*(\d[\d,]*(?:\.\d+)?)/.exec(t ?? ""); return m ? Number(m[1].replace(/,/g, "")) : undefined; };
 const same = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
-const isOwn = (l: LayoutItem) => l.kind === "panels" && /^(pmcc|pcc|imcc)$/i.test(l.type.trim());
+/** A PMCC, PCC or IMCC of the layout app: these belong to the panels of the design. */
+export const isLvPanel = (l: LayoutItem) => l.kind === "panels" && /^(pmcc|pcc|imcc)$/i.test(l.type.trim());
 
 export const typedOf = (e: Pick<Ecr, "trafos" | "equip">, key: string): Record<string, string> => ({ ...(e.equip?.[key] ?? {}), ...(key.startsWith("t|") ? (e.trafos[key.slice(2)] as Record<string, string> | undefined) ?? {} : {}) });
 
@@ -116,7 +117,7 @@ export function equipmentOf(ecr: Ecr, s: EcrSummary): EquipItem[] {
   for (const l of layout) if (l.kind === "transformers" && !taken(l)) put(`l|${l.tag}`, "trafo", l.tag, { pmcc: "", bus: "", kva: "", feeds: l.feeds }, l);
   for (const p of ecr.pmccs) { const x = s.pmccs.find((y) => y.id === p.id), k = `p|${p.id}`; put(k, "panel", p.tag, { type: "PMCC", from: p.list?.fileName ?? "", rating: x?.groups.map((g) => `${g.count} × ${int(g.ratingKva)} kVA`).join(" + ") ?? "" }, panel(ecr.equip?.[k]?.layout)); }
   for (const i of s.imccs) { const k = `i|${i.panel}|${i.index}`; put(k, "panel", i.tag, { type: "IMCC", from: ecr.imccs.find((p) => p.id === i.panel)?.list?.fileName ?? "", rating: `Incomer ${int(i.incomerA)} A` }, panel(ecr.equip?.[k]?.layout)); }
-  for (const l of layout) if (l.kind === "panels" && !isOwn(l)) put(`l|${l.tag}`, "other", l.tag, { type: l.type, service: l.service }, l);
+  for (const l of layout) if (l.kind === "panels" && !isLvPanel(l)) put(`l|${l.tag}`, "other", l.tag, { type: l.type, service: l.service }, l);
   // Feeders: the results of the design, one item per equipment of the position.
   const feeder = (kind: FeederKind, r: FeederRow, n: number) => {
     const key = r.id ? `${SORT[kind]}|${r.panel}|${r.id}` : `x|${SORT[kind]}|${n}`;
@@ -154,7 +155,7 @@ export function equipmentOf(ecr: Ecr, s: EcrSummary): EquipItem[] {
 /** PMCCs, IMCCs and transformers of the layout app that no item of the design is matched to. */
 export function unmatched(ecr: Ecr, items: readonly EquipItem[]): LayoutItem[] {
   const got = new Set(items.filter((i) => i.kind === "panel").map((i) => i.layout?.tag));
-  return (ecr.shared?.items ?? []).filter((l) => isOwn(l) && !got.has(l.tag));
+  return (ecr.shared?.items ?? []).filter((l) => isLvPanel(l) && !got.has(l.tag));
 }
 
 export interface EquipEdit { key: string; id: string; value: string }

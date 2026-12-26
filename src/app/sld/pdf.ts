@@ -1,4 +1,4 @@
-import { drawSet, renderImccSvg, type DesignBasisSettings, type HvData, type ImccDesignSet, type SldModel, type SldStyle } from "@/core";
+import { drawSet, renderImccSvg, type DesignBasisSettings, type DrawNotes, type HvData, type ImccDesignSet, type SldModel, type SldStyle } from "@/core";
 
 /**
  * One A3 landscape page per set (second style: then one page per transformer of the set, larger): a title block, the drawing (vector) and a footer. The libraries are loaded only when the
@@ -25,10 +25,10 @@ export async function buildSldPdf(model: SldModel, meta: SldPdfMeta): Promise<Bl
 }
 
 /** One A3 page per IMCC. */
-export const buildImccPdf = (design: ImccDesignSet, fileName: string, basis: DesignBasisSettings): Promise<Blob> => build(design.imccs.map((m) => ({
+export const buildImccPdf = (design: ImccDesignSet, fileName: string, basis: DesignBasisSettings, notes?: DrawNotes): Promise<Blob> => build(design.imccs.map((m) => ({
   title: `Single-line diagram - ${m.tag} (${m.index} of ${design.imccs.length})`,
   head: [`${design.voltageV} V, ${m.bus.loads.length} feeders (${m.bus.working} working, ${m.bus.standby} standby, ${m.bus.spare} spare). Normal state: both incomers ON, bus coupler OFF.`, `Source: ${fileName || "IMCC load list"}`],
-  draw: () => renderImccSvg(m, { voltageV: design.voltageV, basis }),
+  draw: () => renderImccSvg(m, { voltageV: design.voltageV, basis, notes }),
 })), "Preliminary - not for construction. Cables, CTs of the incomers and bus coupler, and fault level are not covered.");
 
 interface PdfPage { title: string; head: string[]; draw: () => { svg: string; width: number; height: number } }

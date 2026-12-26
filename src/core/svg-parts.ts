@@ -55,3 +55,10 @@ export function switchSymbol(cx: number, cy: number, kind: "breaker" | "contacto
 /** Relay: IEC rectangle with the measuring symbol I> (overcurrent) and the tag MPR. */
 export const relaySymbol = (x: number, y: number, dash = "") =>
   rect(x, y, 40, 14, "#FFFFFF", dash) + text(x + 9, y + 10.5, "I>", { size: 8.5, bold: true, fill: C.ink }) + text(x + 27, y + 10.5, "MPR", { size: 8.5, bold: true, fill: C.ink });
+
+/** The finished drawing. `head`: lines above it (equipment data chosen by the user); without them the drawing starts at the top. */
+export function sheet(width: number, height: number, label: string, g: string, head: readonly string[] = []): { svg: string; width: number; height: number } {
+  const lines = head.flatMap((t) => wrap(t, Math.floor((width - 60) / 5.8), 50)), top = lines.length ? lines.length * 14 + 14 : 0, h = height + top;
+  const body = top ? lines.map((t, i) => text(30, 20 + i * 14, t, { size: 11, anchor: "start" })).join("") + `<g transform="translate(0 ${top})">${g}</g>` : g;
+  return { width, height: h, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${h}" width="${width}" height="${h}" role="img" aria-label="${esc(label)}"><rect x="0" y="0" width="${width}" height="${h}" fill="#ffffff"/>${body}</svg>` };
+}

@@ -34,7 +34,20 @@ The Library page (`/library`) holds the user's standard equipment, one list for 
   field are kept but not shown; a field added with the same name brings them back.
 - **Project files** carry the library along. Opening one adds the entries and fields that are missing here and changes none that are there.
 
-Steps 1 to 3 of the equipment data. To come, after approval: chosen fields on the SLD and in the ECR report. Cables wait for data.
+## Fields on the SLD and in the ECR report
 
-In the code: `src/core/equipment.ts`, `src/core/equipment-library.ts` (stored in `power.settings`, key `equipment-library`), `src/app/library/`, `src/core/feeder-rows.ts`, `src/core/equipment-data-workbook.ts`, `src/app/equipment/`. Stored in `Ecr.equip` (database: `power.ecr_design.equipment`); tag, ratio, vector
+"SLD / Excel fields…" (SLD and ECR page; "Show…" on the Equipment page) opens one choice for all projects, made per type of switchboard. Nothing is chosen at the start: the
+drawings and the report are then as before.
+
+- **Types:** PMCC, IMCC, each panel type of the layout app, and transformers. The incomer and bus coupler cubicles belong to their switchboard: "6.6 kV Incomer" and
+  "6.6 kV Bus Coupler" are parts of "6.6 kV Switchboard", with a "Part" column in Excel.
+- **SLD** (PMCC and IMCC, both styles, PDF, SVG, PNG): data of a load under its feeder; data of the panel, its incomers and bus couplers above the drawing. Blank values are not
+  drawn; a text of more than three lines under a feeder ends with "...". Loads without a tag, or with a tag used twice, have no data.
+- **ECR report:** panel fields are more columns of the PMCC and IMCC sheets; feeder fields make the sheets "PMCC feeders" and "IMCC feeders"; every other type gets its own sheet
+  with the sizes of the layout app. "–" means that the field does not apply. An ECR with layout panels only can have a report too.
+- **Transformers:** tag, voltage ratio, vector group, impedance, make and remarks are always shown; other fields can be added to the report.
+
+Steps 1 to 4 of the equipment data are done. Cables wait for data.
+
+In the code: `src/core/equipment.ts`, `src/core/equipment-library.ts` (stored in `power.settings`, key `equipment-library`), `src/core/equipment-show.ts` (the choice, kept with the library), `src/app/library/`, `src/core/feeder-rows.ts`, `src/core/equipment-data-workbook.ts`, `src/app/equipment/`. Stored in `Ecr.equip` (database: `power.ecr_design.equipment`); tag, ratio, vector
 group, impedance, make and remarks of a transformer stay in `Ecr.trafos`, where the SLD and the ECR page read them.
