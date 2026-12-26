@@ -1,4 +1,5 @@
 import { EQUIP_FIELDS, EQUIP_KINDS, FEEDER_GIVEN, isFeederKind, isOwnField, KEY_TITLE, keyLabel, typedOf, type EquipEdit, type EquipField, type EquipKind } from "./equipment";
+import { sanitizeShow, type ShowChoice } from "./equipment-show";
 import type { PlantProject } from "./plant";
 
 /**
@@ -9,7 +10,7 @@ import type { PlantProject } from "./plant";
 export interface LibEntry { id: string; kind: EquipKind; name: string; values: Record<string, string> }
 /** `off`: removed by the user. Kept, so that the typed values can come back. */
 export interface OwnField { id: string; kind: EquipKind; title: string; off?: boolean }
-export interface EquipLibrary { entries: LibEntry[]; fields: OwnField[] }
+export interface EquipLibrary { entries: LibEntry[]; fields: OwnField[]; /** Fields on the SLD and in the ECR report, by type of switchboard. */ show?: Record<string, ShowChoice> }
 export const EMPTY_LIBRARY: EquipLibrary = { entries: [], fields: [] };
 const KINDS = Object.keys(EQUIP_FIELDS) as EquipKind[], MAX = { entries: 5000, fields: 300 };
 
@@ -110,7 +111,7 @@ export function linkOf(lib: EquipLibrary, kind: EquipKind, typed: Record<string,
 
 /* ---- storage and files ---- */
 export function sanitizeLibrary(raw: unknown): EquipLibrary {
-  const o = raw && typeof raw === "object" ? (raw as { entries?: unknown; fields?: unknown }) : {}, list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []) as Record<string, unknown>[];
+  const o = raw && typeof raw === "object" ? (raw as { entries?: unknown; fields?: unknown; show?: unknown }) : {}, list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object") : []) as Record<string, unknown>[];
   const id = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,60}$/.test(v), kind = (v: unknown): v is EquipKind => KINDS.includes(v as EquipKind), seen = new Set<string>(), once = (x: string) => !seen.has(x) && !!seen.add(x);
   const fields = list(o.fields).slice(0, MAX.fields).flatMap((f): OwnField[] => (typeof f.id === "string" && isOwnField(f.id) && kind(f.kind) && typeof f.title === "string" && f.title.trim() && once(f.id) ? [{ id: f.id, kind: f.kind, title: f.title.trim().slice(0, 60), ...(f.off === true ? { off: true } : {}) }] : []));
   const entries = list(o.entries).slice(0, MAX.entries).flatMap((e): LibEntry[] => {
@@ -118,7 +119,8 @@ export function sanitizeLibrary(raw: unknown): EquipLibrary {
     const k = e.kind, values = Object.fromEntries(Object.entries((e.values ?? {}) as object).filter((x): x is [string, string] => known(x[0], k) && typeof x[1] === "string" && x[1].trim() !== "").map(([a, b]) => [a, b.trim().slice(0, 200)]));
     return [{ id: e.id, kind: k, name: typeof e.name === "string" ? e.name.trim().slice(0, 80) : "", values }];
   });
-  return { entries, fields };
+  const show = sanitizeShow(o.show);
+  return { entries, fields, ...(show ? { show } : {}) };
 }
 /** Adds what is missing; nothing that is there is changed. */
 export function mergeLibrary(lib: EquipLibrary, more: EquipLibrary): EquipLibrary {
@@ -128,7 +130,8 @@ export function mergeLibrary(lib: EquipLibrary, more: EquipLibrary): EquipLibrar
     for (let n = 2; !f.off && n < 99 && fieldProblem(all, f.kind, title); n++) title = `${f.title.slice(0, 54)} (${n})`; // Excel finds columns by their title
     fields.push({ ...f, title });
   }
-  return entries.length || fields.length ? sanitizeLibrary({ entries: [...lib.entries, ...entries], fields: [...lib.fields, ...fields] }) : lib;
+  const show = Object.entries(more.show ?? {}).filter(([k]) => !lib.show?.[k]);
+  return entries.length || fields.length || show.length ? sanitizeLibrary({ entries: [...lib.entries, ...entries], fields: [...lib.fields, ...fields], show: { ...lib.show, ...Object.fromEntries(show) } }) : lib;
 }
 /** An edited library file: rows with the key of an entry change it, others change the entry of the same name or are new. */
 export function readLibraryFile(sheets: readonly { sheet: string; data: readonly (readonly unknown[])[] }[], lib: EquipLibrary, newId: () => string): { edits: LibEdit[]; changed: number; added: number; cleared: number } | { error: string } {

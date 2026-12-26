@@ -1,3 +1,4 @@
+import type { DrawNotes } from "./equipment-show";
 import type { TrafoData } from "./plant";
 import { ctPrimaryFor, currentFor, DEFAULT_MCC_ASSUMPTIONS, selectBreaker, type BreakerSelection, type MccAssumptions } from "./mcc-breaker";
 import { DEFAULT_DESIGN_BASIS, incomerRuleA, type DesignBasisSettings, type StarterMethod } from "./design-basis";
@@ -117,6 +118,8 @@ export interface SldModel {
   notes: string[];
   /** What the user typed for the transformers (ECR page), by bus section name. Text for the drawing only. */
   trafos?: Record<string, TrafoData>;
+  /** Equipment data chosen by the user for the drawing (equipment-show.ts). */
+  equipNotes?: DrawNotes;
 }
 
 /** The typed details of one transformer as lines for the drawing; what is not given is left out. */

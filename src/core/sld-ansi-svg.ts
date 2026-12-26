@@ -1,3 +1,5 @@
+import { notesFor } from "./equipment-show";
+import { sheet } from "./svg-parts";
 import { feederStart, renderSetSvg, type SldSvg } from "./sld-svg";
 import { textLines, trafoText, type SldFeeder, type SldModel, type SldSet } from "./sld";
 
@@ -122,6 +124,7 @@ function branch(m: SldModel, name: string, b: number, h: HvData): string {
   return g;
 }
 
+const moreOf = (m: SldModel, f: SldFeeder) => notesFor(m.equipNotes, f.tag, f.description).flatMap((t) => textLines(t, 20, 3));
 function feeder(m: SldModel, f: SldFeeder, x: number, on: boolean): string {
   const block = f.type === "BLOCK";
   const motor = !block && f.type !== "FEEDER";
@@ -155,6 +158,7 @@ function feeder(m: SldModel, f: SldFeeder, x: number, on: boolean): string {
     put(on ? `STANDBY ${fmt(f.standbyKva)} kVA` : "STANDBY", { b: true, c: R, s: 10.5 });
     if (f.replaces) { put("replaces", { s: 10 }); put(f.replaces.length > 18 ? `${f.replaces.slice(0, 17)}.` : f.replaces, { s: 10 }); }
   } else if (on && f.replacedBy) put("OFF: standby ON", { b: true, c: R, s: 10.5 });
+  moreOf(m, f).forEach((t) => { g += text(x, y, t, { a: "middle", s: 10 }); y += 12; });
   return g;
 }
 
@@ -172,7 +176,8 @@ export function renderSetAnsiSvg(model: SldModel, set: SldSet, opts: DrawOptions
   const secs = set.sections.slice(first, last + 1).map((s) => { const w = Math.max(s.feeders.length * COL, MIN_W); const r = { s, x, w }; x += w + GAP; return r; });
   const end = secs[secs.length - 1].x + secs[secs.length - 1].w;
   const width = end + (stubR ? 180 : 50);
-  const height = 1370;
+  const extra = 12 * Math.max(0, ...set.sections.slice(first, last + 1).flatMap((x) => x.feeders.map((f) => moreOf(model, f).length)));
+  const height = 1370 + extra;
   let g = text(secs[0].x, HV - 34, "HV BUS", { c: M, b: true, s: 15 }) + text(secs[0].x, HV - 14, `${v(h.hvBusA)} A, 6.6 kV, 3P, ${v(h.hvBusKa)} kA`, { s: 14 }) + line(secs[0].x, HV, end, HV, G, 4);
 
   const coupler = (i: number, c: number, to?: string) => {
@@ -190,7 +195,7 @@ export function renderSetAnsiSvg(model: SldModel, set: SldSet, opts: DrawOptions
     }
     g += text(r, LV - 50, `BUS ${s.name}`, { c: M, b: true, s: 15, a: "end" }) + text(r, LV - 31, `${v(h.lvBusA)} A, ${model.secondaryV} V, 3P, ${v(h.lvBusKa)} kA`, { a: "end" }) + text(r, LV - 13, `load ${fmt(s.kva)} kVA, ${s.loadingPct.toFixed(1)} %`, { a: "end" });
     g += line(sx, LV, r, LV, G, 4);
-    s.feeders.forEach((f, i) => { const fx = sx + COL / 2 + i * COL - 14; g += feederStart(f, fx - COL / 2 + 6, LV + 4, COL - 4, 390) + feeder(model, f, fx, on) + "</g>"; });
+    s.feeders.forEach((f, i) => { const fx = sx + COL / 2 + i * COL - 14; g += feederStart(f, fx - COL / 2 + 6, LV + 4, COL - 4, 390 + extra) + feeder(model, f, fx, on) + "</g>"; });
     if (k < secs.length - 1) g += coupler(first + k, r + GAP / 2);
   });
   if (stubL) g += line(20, LV, secs[0].x, LV, G, 1.8) + text(20, LV + 20, set.couplers[first - 1] ?? "", { b: true, s: 12 }) + text(20, LV + 34, `to ${set.sections[first - 1].name}`, { s: 11 });
@@ -205,7 +210,8 @@ export function renderSetAnsiSvg(model: SldModel, set: SldSet, opts: DrawOptions
   const chars = Math.floor((width - 70) / 6.1);
   legend.flatMap((t) => wrapLong(t, chars)).forEach((t, i) => { g += text(secs[0].x, height - 82 + i * 15, t, { s: 12, c: "#4a4a4a" }); });
   const label = `Single-line diagram of set ${set.index}${one ? `, transformer ${secs[0].s.name}` : ""}: HV bus, transformer protection, incomer ACB, LV bus and feeders.`;
-  return { width, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(label)}"><rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>${g}</svg>` };
+  const n = model.equipNotes, w = model.voltageV;
+  return sheet(width, height, label, g, n && [n.panel, ...secs.map((x) => n[`@in|${w}|${x.s.name}`]), ...set.couplers.slice(first, one ? first + 1 : undefined).map((c) => n[`@bc|${w}|${c}`])].flatMap((x) => x ?? []));
 }
 
 function wrapLong(s: string, n: number): string[] {

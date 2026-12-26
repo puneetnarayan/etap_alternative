@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { addField, changeField, EMPTY_LIBRARY, entryFrom, equipmentOf, fieldProblem, fieldsOf, givenFields, linkOf, setEntries, takeEntry, FEEDER_GIVEN, isFeederKind, readEquipment, sizeText, stateText, unmatched, type EquipEdit, type EquipField, type EquipItem, type EquipKind, type EquipLibrary, type FeederKind, type LibEntry } from "@/core";
+import { addField, changeField, EMPTY_LIBRARY, entryFrom, equipmentOf, fieldProblem, fieldsOf, givenFields, linkOf, setEntries, showTypeKey, takeEntry, FEEDER_GIVEN, isFeederKind, readEquipment, sizeText, stateText, unmatched, type EquipEdit, type EquipField, type EquipItem, type EquipKind, type EquipLibrary, type FeederKind, type LibEntry } from "@/core";
 import { Tabs, useTab } from "../chrome";
 import { editLibrary, useLibrary } from "../library/store";
 import { ALL, KINDS, newId, ownFieldMenu } from "./kinds";
+import ShowFieldsButton from "./ShowFields";
 import SheetGrid, { type GridColumn, type GridEdit, type GridLine } from "../grid/SheetGrid";
 import Ask, { type Question } from "../projects/Ask";
 import { download, fileBase } from "../projects/files";
@@ -117,6 +118,7 @@ export default function EquipmentPage() {
         <span style={{ flex: 1 }} />
         {(missing.length > 0 || onlyMissing) && <button type="button" aria-pressed={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)} title="Show only the items with data to fill in" style={{ background: onlyMissing ? "#E08A2E" : "#FFF1CC", color: onlyMissing ? "#fff" : undefined }}>⚠ Only missing ({missing.length})</button>}
         <button type="button" aria-pressed={side} onClick={() => setSide(!side)} title="All details of the chosen item, at the right" style={{ background: side ? "#B5EAD7" : "#F3F3F1" }}>Details</button>
+        <ShowFieldsButton short type={kind === "trafo" ? "trafo" : kind === "other" ? showTypeKey(one?.calc.type ?? "") : "pmcc"} />
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 7, alignItems: "center", background: "#EEF4FB", borderRadius: 6, padding: "2px 9px", marginBottom: 5, minHeight: 28 }}>
         <b>{chosen.length || "None"} chosen</b>

@@ -9,6 +9,15 @@ interface Kept { ecr: Ecr; a: unknown; b: unknown; result: EcrSummary }
 const known = new Map<string, Kept>();
 const hit = (e: Ecr, a: unknown, b: unknown) => { const k = known.get(e.id); return k && k.a === a && k.b === b && k.ecr.pmccs === e.pmccs && k.ecr.imccs === e.imccs && k.ecr.feeds === e.feeds && k.ecr.auto === e.auto && k.ecr.trafos === e.trafos ? k.result : undefined; };
 
+/** The results of one ECR right now, from the kept ones when nothing changed. */
+export function summaryNow(e: Ecr, a: Parameters<typeof summarizeEcr>[1], b: Parameters<typeof summarizeEcr>[2]): EcrSummary {
+  const have = hit(e, a, b);
+  if (have) return have;
+  const result = summarizeEcr(e, a, b);
+  known.set(e.id, { ecr: e, a, b, result });
+  return result;
+}
+
 export function useSummaries(ecrs: readonly Ecr[]): (id: string) => EcrSummary | undefined {
   const { assumptions, basis } = useShell();
   const [, turn] = useState(0);

@@ -16,6 +16,7 @@ import { publishTab } from "../keep";
 import DrawingBox, { ZoomButtons, type Zoom } from "../sld/DrawingBox";
 import { imccDrawings, pmccDrawings, type Drawing } from "../sld/drawings";
 import { useSldStyle } from "../sld/SldStyle";
+import { useNotes, withNotes } from "../sld/useNotes";
 import { useSldModel } from "../useSldModel";
 import type { ListEdit } from "../useListEdit";
 
@@ -130,8 +131,8 @@ function ListSheet({ kind, list: edit, tabs, marks, setMarks }: { kind: ListKind
     } catch (e) { setFileNote({ bad: true, text: `"${f.name}" could not be read: ${(e as Error).message}` }); }
   };
 
-  const { style, hv } = useSldStyle();
-  const drawings = useMemo(() => (pmcc ? pmccDrawings(model, { style, hv }) : imccDrawings(imccDesign, basis)), [pmcc, model, style, hv, imccDesign, basis]);
+  const { style, hv } = useSldStyle(), { notes } = useNotes(kind);
+  const drawings = useMemo(() => (pmcc ? pmccDrawings(withNotes(model, notes), { style, hv }) : imccDrawings(imccDesign, basis, notes)), [pmcc, model, style, hv, imccDesign, basis, notes]);
   const missing = pmcc ? 0 : rows.filter((r) => Object.values(r.cells).some(Boolean) && !drawings.some((d) => d.rows.has(r.row))).length;
 
   const [quick, setQuick] = useState("");

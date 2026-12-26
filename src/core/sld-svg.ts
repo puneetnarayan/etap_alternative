@@ -1,7 +1,8 @@
 import type { DesignBasisSettings } from "./design-basis";
 import { breakerLabel } from "./mcc-breaker";
 import { textLines, trafoText, type SldFeeder, type SldModel, type SldSet } from "./sld";
-import { circle, esc, fmt, line, rect, relaySymbol, SLD_COLORS, switchSymbol, text, wrap } from "./svg-parts";
+import { notesFor } from "./equipment-show";
+import { circle, fmt, line, rect, relaySymbol, sheet, SLD_COLORS, switchSymbol, text, wrap } from "./svg-parts";
 
 /**
  * Draws one set of an SLD model as a self-contained SVG string (literal colours and a standard font, so the same
@@ -35,14 +36,16 @@ export interface SldSvg { svg: string; width: number; height: number }
 /** The drawing of one set. `standbyOn` also shows the section loading with the standby feeders counted. */
 export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: boolean } = {}): SldSvg {
   const on = !!opts.standbyOn;
+  const more = (f: SldFeeder) => notesFor(model.equipNotes, f.tag, f.description).flatMap((t) => textLines(t, 17, 3));
+  const rowH = ROWH + 11 * Math.max(0, ...set.sections.flatMap((s) => s.feeders.map((f) => more(f).length)));
   const maxDrops = Math.max(...set.sections.map((s) => s.feeders.length), 1);
   const busEnd = X0 + maxDrops * SLD_COL + 10;
   const width = busEnd + 300;
-  const height = set.sections.length * ROWH + 30 + 70;
+  const height = set.sections.length * rowH + 30 + 70;
   let g = "";
 
   set.sections.forEach((sec, ri) => {
-    const yb = MARGIN_TOP + ri * ROWH + 70;
+    const yb = MARGIN_TOP + ri * rowH + 70;
     const be = X0 + sec.feeders.length * SLD_COL + 10;
     // Supply, transformer, incomer CT and ACB
     g += text(34, yb - 24, "6.6 kV", { size: 10.5, fill: C.muted }) + line(34, yb - 16, 34, yb) + line(34, yb, 82, yb);
@@ -68,7 +71,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
     // Feeders
     sec.feeders.forEach((f, i) => {
       const x = X0 + 28 + i * SLD_COL;
-      g += feederStart(f, x - 40, yb + 4, SLD_COL - 2, ROWH - 80);
+      g += feederStart(f, x - 40, yb + 4, SLD_COL - 2, rowH - 80);
       const [k1, k2] = breakerTexts(f);
       const dash = f.standby ? "4 2" : "";
       g += line(x, yb, x, yb + 28, 1.6, dash);
@@ -119,6 +122,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
         if (f.standby && f.replaces) { g += text(x, yy, "replaces", { size: 9, fill: C.muted }) + text(x, yy + 11, f.replaces.length > 17 ? `${f.replaces.slice(0, 16)}.` : f.replaces, { size: 9, fill: C.muted }); yy += 22; }
         g += text(x, yy, f.type === "FEEDER" ? "3.5C Al XLPE" : "3C Al XLPE", { size: 8.5, fill: C.muted });
         g += text(x, yy + 10, `+${model.basis.spareRuns} spare run`, { size: 8.5, fill: C.muted });
+        more(f).forEach((t, k) => { g += text(x, yy + 23 + k * 11, t, { size: 9.5 }); });
       }
       g += "</g>";
     });
@@ -126,7 +130,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
     if (ri < set.sections.length - 1) {
       const xc = busEnd + 70;
       const ya = yb;
-      const yb2 = yb + ROWH;
+      const yb2 = yb + rowH;
       const next = X0 + set.sections[ri + 1].feeders.length * SLD_COL + 10;
       const ymid = (ya + yb2) / 2;
       g += line(be, ya, xc, ya, 5) + line(xc, ya, xc, ymid - 11) + line(xc, ymid + 11, xc, yb2) + line(xc, yb2, next, yb2, 5);
@@ -150,8 +154,8 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
   ];
   legend.forEach((t, i) => { g += text(34, ly + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
   const label = `Single-line diagram of set ${set.index}: ${set.sections.length} transformers of ${fmt(model.ratingKva)} kVA feed ${set.sections.length} bus sections; each feeder shows breaker, CT ratio and description.`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(label)}"><rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff"/>${g}</svg>`;
-  return { svg, width, height };
+  const n = model.equipNotes, v = model.voltageV;
+  return sheet(width, height, label, g, n && [n.panel, ...set.sections.map((s) => n[`@in|${v}|${s.name}`]), ...set.couplers.map((c) => n[`@bc|${v}|${c}`])].flatMap((x) => x ?? []));
 }
 
 /**

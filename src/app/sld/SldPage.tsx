@@ -11,6 +11,8 @@ import { useSldModel } from "../useSldModel";
 import { buildSldPdf } from "./pdf";
 import { BORDER, BoqMatrixView, FeederTable } from "./SldParts";
 import { HvPanel, SectionButtons, StyleButtons, useSldStyle } from "./SldStyle";
+import { useNotes, withNotes } from "./useNotes";
+import ShowFieldsButton from "../equipment/ShowFields";
 import SldWorkspace from "./SldWorkspace";
 import FeederEdit, { pickedAt, type Picked } from "./FeederEdit";
 
@@ -29,7 +31,8 @@ function downloadBlob(blob: Blob, filename: string) {
 
 export default function SldPage() {
   const { loadList, assumptions, basis, view, exportRequest, clearExport, listEdit } = useShell();
-  const { parsed, rows, stored, levels, V, setVoltage, model } = useSldModel({ loadList, assumptions, basis });
+  const { parsed, rows, stored, levels, V, setVoltage, model: plain } = useSldModel({ loadList, assumptions, basis });
+  const { notes, wait, error: notesError } = useNotes("pmcc"), model = useMemo(() => withNotes(plain, notes), [plain, notes]);
   const st = useSldStyle();
   const { style, hv } = st;
   const suffix = style === "ansi" ? "_style2" : "";
@@ -96,12 +99,12 @@ export default function SldPage() {
 
   // A download chosen in the Export menu of the top bar runs here (it needs this model); once, then the request is cleared.
   useEffect(() => {
-    if (!exportRequest || !model || !st.ready) return;
+    if (!exportRequest || !model || !st.ready || wait) return;
     const k = exportRequest;
     clearExport();
     if (k === "sld-pdf") void makePdf(); else void makeSchedule(k);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exportRequest, model, st.ready]);
+  }, [exportRequest, model, st.ready, wait]);
 
   if (!loadList) return <p>No load list yet: add one at the top of the sidebar (.xlsx).</p>;
   if (!rows) return <p role="alert" style={{ color: BAD }}>{parsed?.errors.join(" ")}</p>;
@@ -124,7 +127,7 @@ export default function SldPage() {
     return (
       <SldWorkspace
         st={st} model={model} levels={levels} V={V} setVoltage={setVoltage} standbyOn={standbyOn} setStandbyOn={setStandbyOn}
-        busy={pdf.kind === "busy"} status={pdf} onPdf={() => void makePdf()} onSchedule={(w) => void makeSchedule(w)} onSet={(i, k) => void exportSet(i, k)}
+        busy={pdf.kind === "busy" || wait} status={pdf} onPdf={() => void makePdf()} onSchedule={(w) => void makeSchedule(w)} onSet={(i, k) => void exportSet(i, k)}
         notes={<>{info}</>} edit={edit} onPick={setPicked}
       />
     );
@@ -149,12 +152,13 @@ export default function SldPage() {
         {!tabbed && <label title="Show the BOQ matrix below the drawings: quantity by rating, transformer set and bus section (the same tables as the BOQ matrix sheet of the equipment workbook).">
           <input type="checkbox" checked={showBoq} onChange={(e) => setShowBoq(e.target.checked)} /> Show BOQ matrix
         </label>}
-        {!tabbed && <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy"}>{style === "ansi" ? "Download PDF (A3: each set, then each transformer)" : "Download PDF (one A3 page per set)"}</button>}
-        {!tabbed && <button type="button" onClick={() => void makeSchedule("breaker")} disabled={pdf.kind === "busy"}>Download breaker and CT schedule (Excel)</button>}
-        {!tabbed && <button type="button" onClick={() => void makeSchedule("load")} disabled={pdf.kind === "busy"}>Download motor and feeder schedule with load summary (Excel)</button>}
-        {!tabbed && <button type="button" onClick={() => void makeSchedule("equipment")} disabled={pdf.kind === "busy"}>Download panel schedule, equipment schedule and BOQ (Excel)</button>}
+        {!tabbed && <button type="button" onClick={() => void makePdf()} disabled={pdf.kind === "busy" || wait}>{style === "ansi" ? "Download PDF (A3: each set, then each transformer)" : "Download PDF (one A3 page per set)"}</button>}
+        {!tabbed && <button type="button" onClick={() => void makeSchedule("breaker")} disabled={pdf.kind === "busy" || wait}>Download breaker and CT schedule (Excel)</button>}
+        {!tabbed && <button type="button" onClick={() => void makeSchedule("load")} disabled={pdf.kind === "busy" || wait}>Download motor and feeder schedule with load summary (Excel)</button>}
+        {!tabbed && <button type="button" onClick={() => void makeSchedule("equipment")} disabled={pdf.kind === "busy" || wait}>Download panel schedule, equipment schedule and BOQ (Excel)</button>}
       </p>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}><span>Drawing style:</span><StyleButtons st={st} /></div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}><span>Drawing style:</span><StyleButtons st={st} /><ShowFieldsButton type="pmcc" /></div>
+      {notesError && <p role="alert" style={{ color: BAD, margin: "4px 0" }}>{notesError} The chosen equipment data is not on the drawing.</p>}
       <HvPanel st={st} />
       <div aria-live="polite">
         {pdf.kind === "busy" && <p>Preparing the file…</p>}
