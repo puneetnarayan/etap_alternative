@@ -1,8 +1,9 @@
 "use client";
 
+import { editLibrary, library, useLibrary } from "../library/store";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
-import { DEFAULT_DESIGN_BASIS, copyEcr, copyProject, fmtInt, fmtPct, needsSaving, newEcr, newProject, nextTag, sanitizeDesignBasis, type Ecr, type EcrSummary, type PlantProject } from "@/core";
+import { DEFAULT_DESIGN_BASIS, copyEcr, copyProject, fmtInt, fmtPct, needsSaving, newEcr, newProject, nextTag, sanitizeDesignBasis, mergeLibrary, sanitizeLibrary, type Ecr, type EcrSummary, type PlantProject } from "@/core";
 import { useShell } from "../AppShell";
 import { sanitizeAssumptions } from "../designBasisStore";
 import Ask, { type Question } from "./Ask";
@@ -18,6 +19,7 @@ const n = (x: number, one: string) => `${x} ${one}`;
 export default function ProjectsPage() {
   const st = usePlant(), router = useRouter();
   const { assumptions, setAssumptions, basis, setBasis } = useShell();
+  useLibrary(); // read here, for the project files
   const [ask, setAsk] = useState<Question | null>(null);
   const [find, setFind] = useState("");
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -63,7 +65,8 @@ export default function ProjectsPage() {
     const finish = (replace: boolean) => {
       takeIn(r.projects, replace);
       setNote({ text: `Opened from "${f.name}": ${r.projects.map((p) => p.name).join(", ")}.` });
-      const b = (r.basis ?? {}) as { assumptions?: unknown; basis?: unknown };
+      const b = (r.basis ?? {}) as { assumptions?: unknown; basis?: unknown; library?: unknown };
+      if (b.library) { const more = sanitizeLibrary(b.library); if (library().ready) editLibrary((l) => mergeLibrary(l, more)); else setNote({ text: "The projects were opened, but the library could not be read, so the library of the file was not taken over. Reload the page and open the file again.", bad: true }); } // the entries and own fields that the items use; nothing here is changed
       if (!b.assumptions || !b.basis) return;
       const a2 = sanitizeAssumptions(b.assumptions), b2 = sanitizeDesignBasis(b.basis);
       const flat = (v: unknown) => JSON.stringify(Object.entries(v as object).sort(([x], [y]) => (x < y ? -1 : 1)));

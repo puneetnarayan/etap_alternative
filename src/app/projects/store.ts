@@ -105,13 +105,18 @@ function unsaved(e: unknown) {
 }
 
 /* ---- database: what others changed, and the design basis ---- */
+let onLibrary: ((rev: number) => void) | null = null;
+/** The library (library/store.ts) hears which version is in the database. */
+export const hearLibrary = (f: typeof onLibrary) => { onLibrary = f; };
+export const needLogin = () => set({ login: true });
 let basisText = "", basisNow: unknown, basisTimer: ReturnType<typeof setTimeout> | undefined;
 /** Reads what others changed. Skipped while something of this tab is on its way. */
 export async function sync(): Promise<void> {
   if (s.mode !== "database" || !s.ready || s.login || busy || waiting.size) return;
   busy = (async () => {
     try {
-      const { rows, ids, basis } = await remote.readNew();
+      const { rows, ids, basis, library } = await remote.readNew();
+      onLibrary?.(library);
       for (const r of rows) if (!waiting.has(r.id)) adopt(r);
       for (const p of s.projects) if (!inBrowser(p.id) && !ids.includes(p.id) && !waiting.has(p.id)) gone(p.id);
       if (remote.basisIsNew(basis) && basisNow === undefined) await takeBasis();

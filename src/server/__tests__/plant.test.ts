@@ -86,6 +86,11 @@ describe.skipIf(!url)("projects in the database", () => {
     expect(await status(run(put(1, 3)))).toBe(409); expect(await status(run(put(0, 3)))).toBe(409);
     expect(await readSetting(q(app), "design-basis")).toEqual({ data: { a: 2 }, rev: 2 });
   });
+  it("the equipment library is a setting of its own", async () => {
+    const put = (rev: number, data: Record<string, unknown>): Op => ({ op: "settings", key: "equipment-library", data, rev }), before = await readSetting(q(app), "design-basis");
+    await run(put(0, { entries: [], fields: [] })); expect(await status(run(put(0, { entries: [1] })))).toBe(409);
+    expect(await readSetting(q(app), "equipment-library")).toEqual({ data: { entries: [], fields: [] }, rev: 1 }); expect(await readSetting(q(app), "design-basis")).toEqual(before);
+  });
   it("wrong passwords: refused, then a wait; others are not held up", async () => {
     process.env.DATABASE_URL = "test"; process.env.APP_PASSWORD = "right-password";
     const from = (ip: string) => new Request("https://x.test/api/session", { headers: { "x-real-ip": ip } });

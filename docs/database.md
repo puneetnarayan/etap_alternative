@@ -20,6 +20,7 @@ in the browser, as before; there is no login then.
 | PMCC and IMCC lists with their settings | `power.panels` | one row each |
 | IMCC feeds, typed transformer and equipment details, feeders switch | `power.ecr_design` | one row per ECR |
 | Design basis | `power.settings` | one for all projects |
+| Equipment library and own fields | `power.settings` | one for all projects (`docs/equipment.md`) |
 | Practice project, SLD editor drawings, view and drawing style | – | stay in the browser |
 
 Nothing is erased: removed projects, ECRs and lists get a mark and are hidden. The layout app has no login of its own, so project and ECR names can be seen by anyone

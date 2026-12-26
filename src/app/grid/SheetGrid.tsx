@@ -28,7 +28,7 @@ export interface GridColumn {
   layout?: boolean;
 }
 /** `cells` holds the stored values; read-only columns hold the text to show. */
-export interface GridLine { row: number; cells: Record<string, string>; flags?: Record<string, string>; muted?: boolean; /** Cells changed by an update from a file, with the text before. */ was?: Record<string, string>; /** Row added by the update. */ fresh?: boolean; /** Shown in blank cells, for example "to fill". */ hints?: Record<string, string> }
+export interface GridLine { row: number; cells: Record<string, string>; flags?: Record<string, string>; muted?: boolean; /** Cells changed by an update from a file, with the text before. */ was?: Record<string, string>; /** Row added by the update. */ fresh?: boolean; /** Cells whose value came from the library. */ took?: ReadonlySet<string>; /** Shown in blank cells, for example "to fill". */ hints?: Record<string, string> }
 export interface GridEdit { row: number; id: string; value: string }
 
 export interface SheetGridProps {
@@ -351,7 +351,7 @@ export default function SheetGrid(p: SheetGridProps) {
                   const label = choiceLabel(c, v);
                   return (
                     <div key={c.id} id={cellId(r, ci)} role="gridcell" aria-selected={inSel} aria-readonly={c.group === "out" || undefined} aria-invalid={flag ? true : undefined} data-col={c.id} title={was !== undefined ? `Before: ${choiceLabel(c, was) || "(blank)"}${flag ? `. ${flag}` : ""}` : flag ? `${label ? `${label}: ` : ""}${flag}` : label.length * 7 > c.width - 20 ? label : undefined}
-                      className={`sg-c ${c.group}${c.kind === "number" ? " n" : ""}${off ? " off" : ""}${flag ? " flag" : ""}${was !== undefined ? " was" : ""}${inSel && !here ? " sel" : ""}${inFill ? " fill" : ""}${here ? " here" : ""}${v === "" && label ? " auto" : ""}${c.layout ? " lay" : ""}`} style={{ width: c.width, ...stick(ci) }}>
+                      className={`sg-c ${c.group}${c.kind === "number" ? " n" : ""}${off ? " off" : ""}${flag ? " flag" : ""}${was !== undefined ? " was" : ""}${inSel && !here ? " sel" : ""}${inFill ? " fill" : ""}${here ? " here" : ""}${v === "" && label ? " auto" : ""}${c.layout ? " lay" : ""}${l.took?.has(c.id) ? " took" : ""}`} style={{ width: c.width, ...stick(ci) }}>
                       <span>{isNew && ci === 0 ? <i>Type or paste here</i> : off || (isNew && v === "") ? "" : label || (l.hints?.[c.id] ? <em>{l.hints[c.id]}</em> : "")}</span>
                       {hasMenu(c) && !off && c.group !== "out" && <b className="sg-dd" aria-hidden>▾</b>}
                       {fill === null && r === sel.r2 && ci === sel.c2 && !edit && !isNew && c.group !== "out" && <u className="sg-fill" title="Drag down to fill" aria-hidden />}

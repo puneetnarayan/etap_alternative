@@ -16,6 +16,7 @@ export async function GET(r: Request) {
   try {
     if (ecr !== null) return /^[0-9a-f-]{36}$/i.test(ecr) ? json(await readEcr(query, ecr)) : json({ error: "Unknown ECR." }, 400);
     if (p.has("basis")) return json(await readSetting(query, "design-basis"));
+    if (p.has("library")) return json(await readSetting(query, "equipment-library"));
     return json(await readIndex(query));
   } catch (e) { return failed(e); }
 }

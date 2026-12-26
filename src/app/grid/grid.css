@@ -11,7 +11,7 @@
 .sg-c{box-sizing:border-box;position:relative;display:flex;align-items:center;border-right:1px solid #e0e0da;border-bottom:1px solid #e0e0da;padding:0 7px;cursor:cell;flex-shrink:0;background:#FFFBE6}
 .sg-c>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}.sg-c i{color:#5b8a69;font-style:normal}
 .sg-c.own{background:#F7F3FD}.sg-c.out{background:#F0F1F3;color:#444}.sg-c.n>span{text-align:right}
-.sg-c.lay{background-color:#DCEBFB}.sg-c em{font-style:normal;color:#b36b00;opacity:.75}
+.sg-c.lay{background-color:#DCEBFB}.sg-c.took{background-color:#E3D6F6}.sg-c em{font-style:normal;color:#b36b00;opacity:.75}
 .sg-c.auto{color:#8a8a80}.sg-c.off{background:repeating-linear-gradient(45deg,#fafafa 0 5px,#eee 5px 8px)}
 .sg-l.mute .sg-c{color:#9a5a00}
 .sg-c.flag{background:#FFE1C2;box-shadow:inset 0 0 0 1.5px #E08A2E}

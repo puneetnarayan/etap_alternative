@@ -1,5 +1,6 @@
 "use client";
 
+import { library } from "../library/store";
 import { copyEcr, copyProject, nextTag, parseProjectFile, projectFile, type DesignBasisSettings, type MccAssumptions, type PlantProject } from "@/core";
 import { add, edit, flush, open, plant } from "./store";
 
@@ -14,7 +15,8 @@ export const fileBase = (name: string) => name.replace(/[^\p{L}\p{N}]+/gu, "_").
 export function saveToFile(projects: PlantProject[], basis: { assumptions: MccAssumptions; basis: DesignBasisSettings }, mark = true) {
   const savedAt = new Date().toISOString();
   const out = projects.map((p) => ({ ...p, savedAt }));
-  download(projectFile(out, { ...basis, basis: { ...basis.basis, mpcbMaxA: basis.basis.mpcbMaxA ?? 0 } }), `${projects.length === 1 ? fileBase(projects[0].name) : "All_projects"}_${savedAt.slice(0, 10)}.opd-project.json`);
+  const l = library();
+  download(projectFile(out, { ...(l.ready && (l.lib.entries.length || l.lib.fields.length) ? { library: l.lib } : {}), ...basis, basis: { ...basis.basis, mpcbMaxA: basis.basis.mpcbMaxA ?? 0 } }), `${projects.length === 1 ? fileBase(projects[0].name) : "All_projects"}_${savedAt.slice(0, 10)}.opd-project.json`);
   if (mark && plant().mode !== "database") for (const p of projects) edit(p.id, (x) => ({ ...x, savedAt }), true);
   void flush();
 }
