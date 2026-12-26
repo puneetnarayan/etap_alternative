@@ -10,6 +10,7 @@
   is offered to the items that use it, never applied by itself. Columns of your own on the Equipment page, the Library and in Excel.
 - **Equipment data on the SLD and in the ECR report:** choose the fields for each type of switchboard (PMCC, IMCC, 33 kV, 6.6 kV, VFD ...). PMCC and IMCC fields can go on
   their SLDs; all types can go in the Excel report, each with its own table. Incomer and bus coupler cubicles count as part of their switchboard. Nothing is chosen at the start.
+- **Drawings with few feeders:** the load text of an IMCC no longer runs into the bus coupler text, and the notes below IMCC and PMCC drawings are no longer cut off.
 - The server runs in Singapore (`vercel.json`), next to the database.
 - **Projects in the Neon database, with a shared password** (`docs/database.md`). Projects and ECRs are shared with the layout app; load lists, settings, IMCC feeds,
   transformer details and the design basis have tables of their own. Every change is saved by itself; other computers see it. Projects that are only in the browser

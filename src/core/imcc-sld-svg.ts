@@ -14,12 +14,21 @@ const COL = 84, X0 = 150, YB = 176, SRC = 34;
 
 export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number; basis?: DesignBasisSettings; notes?: DrawNotes }): { svg: string; width: number; height: number } {
   const loads = imcc.bus.loads, n = Math.max(loads.length, 1);
-  const x1 = 84, first = X0 + 40, end = first + (n - 1) * COL + 52; // end of the main bus
+  const load = imcc.loading === undefined ? "" : `, ${(imcc.loading * 100).toFixed(1)} % of the incomer rating (limit ${(imcc.loadingLimit * 100).toFixed(0)} %)`;
+  const summary = `Working ${fmt(imcc.bus.workingKva)} kVA, ${fmt(imcc.bus.workingA)} A; design ${fmt(imcc.bus.designA)} A${load}`;
+  const x1 = 84, first = X0 + 40, end = Math.max(first + (n - 1) * COL + 52, first - 14 + Math.ceil(summary.length * 5.7)); // end of the main bus: never before the text above it
   const xc = end + 60, x2 = xc + 130, width = x2 + 150;
   const basis = o.basis ?? DEFAULT_DESIGN_BASIS;
   const lines = Math.max(1, ...loads.map((l) => wrap(l.load.description, 12, 8).length));
   const more = Math.max(0, ...loads.map((l) => moreOf(l, o.notes).length));
-  const height = YB + 276 + lines * 12 + 97 + more * 11;
+  const legend = [
+    "Interlock: Incomer 1 and the bus coupler are never ON together. Incomer 1 unhealthy: Incomer 1 OFF, then bus coupler ON; Incomer 2 carries the whole IMCC.",
+    "F01, F02 ... = feeder position in the panel. KM = contactor (RDOL: two, forward and reverse); SS = soft starter; M = motor; F = feeder. Dashed = standby or spare, not counted in the load.",
+    `CT primary/${basis.ct.meteringSecondaryA}/${basis.ct.protectionSecondaryA} A = metering / protection, indicative primary from the breaker rating; TBD = to be defined (the CT list starts at 100 A). MPR = motor protection relay (motor feeders: protection and current to PLC; VFD and other feeders: current only).`,
+    networkText(imccNetwork(imcc, basis)),
+    "Preliminary - not for construction. Cables, CTs of the incomers and bus coupler, and fault level are not covered.",
+  ].flatMap((t) => wrap(t, Math.floor((width - 48) / 4.9), 20));
+  const height = YB + 276 + lines * 12 + 97 + more * 11 + (legend.length - 5) * 13;
   const acb = imcc.incomer1.ratingA ? `EDO ACB ${fmt(imcc.incomer1.ratingA)} A` : "ACB: to be provided";
   const state = (x: number, y: number, s: SwitchState) => text(x, y, `Normally ${s}`, { size: 11, bold: true, anchor: "start", fill: s === "ON" ? C.ok : C.over });
   const incomer = (x: number, no: 1 | 2) =>
@@ -33,20 +42,13 @@ export function renderImccSvg(imcc: ImccDesign, o: { voltageV: number; basis?: D
   g += line(x1 - 24, YB, end, YB, 5) + line(end, YB, xc - 11, YB) + switchSymbol(xc, YB, "breaker", { horizontal: true }) + line(xc + 11, YB, x2 - 30, YB) + line(x2 - 30, YB, x2 + 24, YB, 5);
   g += text(xc, YB - 44, "Bus coupler", { size: 12, bold: true }) + text(xc, YB - 30, acb, { size: 11 }) + text(xc, YB - 16, "Normally OFF", { size: 11, bold: true, fill: C.over });
   g += incomer(x2, 2) + text(x2 + 30, YB + 4, "no load", { size: 10, fill: C.muted, anchor: "start" });
-  const load = imcc.loading === undefined ? "" : `, ${(imcc.loading * 100).toFixed(1)} % of the incomer rating (limit ${(imcc.loadingLimit * 100).toFixed(0)} %)`;
   g += text(first - 14, YB - 26, `${imcc.tag}, ${fmt(o.voltageV)} V`, { size: 14, bold: true, anchor: "start" });
-  g += text(first - 14, YB - 11, `Working ${fmt(imcc.bus.workingKva)} kVA, ${fmt(imcc.bus.workingA)} A; design ${fmt(imcc.bus.designA)} A${load}`, { size: 11, anchor: "start", fill: imcc.loading !== undefined && imcc.loading > imcc.loadingLimit + 1e-9 ? C.over : C.text });
+  g += text(first - 14, YB - 11, summary, { size: 11, anchor: "start", fill: imcc.loading !== undefined && imcc.loading > imcc.loadingLimit + 1e-9 ? C.over : C.text });
 
-  loads.forEach((l, i) => { g += feeder(l, first + i * COL, i + 1, height, basis, moreOf(l, o.notes)); });
+  loads.forEach((l, i) => { g += feeder(l, first + i * COL, i + 1, height - (legend.length - 5) * 13, basis, moreOf(l, o.notes)); });
   if (loads.length === 0) g += text(first, YB + 40, "No loads", { anchor: "start", fill: C.muted });
 
-  [
-    "Interlock: Incomer 1 and the bus coupler are never ON together. Incomer 1 unhealthy: Incomer 1 OFF, then bus coupler ON; Incomer 2 carries the whole IMCC.",
-    "F01, F02 ... = feeder position in the panel. KM = contactor (RDOL: two, forward and reverse); SS = soft starter; M = motor; F = feeder. Dashed = standby or spare, not counted in the load.",
-    `CT primary/${basis.ct.meteringSecondaryA}/${basis.ct.protectionSecondaryA} A = metering / protection, indicative primary from the breaker rating; TBD = to be defined (the CT list starts at 100 A). MPR = motor protection relay (motor feeders: protection and current to PLC; VFD and other feeders: current only).`,
-    networkText(imccNetwork(imcc, basis)),
-    "Preliminary - not for construction. Cables, CTs of the incomers and bus coupler, and fault level are not covered.",
-  ].forEach((t, i) => { g += text(24, height - 68 + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
+  legend.forEach((t, i) => { g += text(24, height - 68 - (legend.length - 5) * 13 + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
   const label = `Single-line diagram of ${imcc.tag}: Incomer 1 at the left, ${loads.length} feeders, bus coupler and Incomer 2 at the right.`;
   const typed = o.notes, x = imcc.index;
   return sheet(width, height, label, g, typed && [`panel|${x}`, `@in|${x}|1`, `@in|${x}|2`, `@bc|${x}`].flatMap((k) => typed[k] ?? []));
