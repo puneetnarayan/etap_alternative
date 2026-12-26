@@ -47,4 +47,10 @@ describe("fields on the SLD and in the report", () => {
     const p = wb.getWorksheet("PMCC")!, h = (p.getRow(4).values as string[]).indexOf("Busbar rating (A)"); expect(p.getCell(5, h).value).toBe("4000");
     const t = reportTables(l, e, s)[0], a1 = t.rows.find((r) => r[1] === "A-1")!; expect(a1.slice(-2)).toEqual(["Maker <1>", "–"]); expect(t.rows.some((r) => /Incomer/.test(String(r[2])))).toBe(true); expect(t.rows.filter((r) => r[1] === "D-1").every((r) => r.at(-2) === undefined)).toBe(true);
   });
+  it("few feeders: the texts of an IMCC drawing have their place", () => {
+    const set = designEcr([{ id: "i1", tag: "L", list: list(["B-1", "B-2"]) }], DEFAULT_MCC_ASSUMPTIONS)[0].set!, { svg, width } = renderImccSvg(set.imccs[0], { voltageV: 433 });
+    const at = (t: string) => { const m = new RegExp(`<text x="([\\d.]+)"[^>]*>(${t}[^<]*)<`).exec(svg)!; return { x: Number(m[1]), n: m[2].length }; };
+    const w = at("Working"), c = at("Normally OFF"); expect(w.x + w.n * 5.5).toBeLessThan(c.x - 35);
+    for (const m of svg.matchAll(/<text x="24"[^>]*>([^<]*)</g)) expect(24 + m[1].length * 4.9).toBeLessThanOrEqual(width + 20);
+  });
 });

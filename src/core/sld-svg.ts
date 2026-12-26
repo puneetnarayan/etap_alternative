@@ -41,7 +41,14 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
   const maxDrops = Math.max(...set.sections.map((s) => s.feeders.length), 1);
   const busEnd = X0 + maxDrops * SLD_COL + 10;
   const width = busEnd + 300;
-  const height = set.sections.length * rowH + 30 + 70;
+  const legend = [
+    `TM = thermal-magnetic release (motors: MPCB below ${model.basis.thermalMagneticMccbFromKw} kW${model.basis.mpcbMaxA ? ` up to ${model.basis.mpcbMaxA} A` : ""}, MCCB ${model.basis.thermalMagneticMccbFromKw} kW and above, ${model.basis.motorPoles}P); LSIG = electronic release (feeders, VFD input and ACBs; LSIG settings, Icu and Ics: pending fault data).`,
+    `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA} A = metering (class ${model.basis.ct.meteringClass}) / protection (class ${model.basis.ct.protectionClass}); TBD = to be defined (the CT list starts at 100 A); MPR = motor protection relay on PROFINET (on VFD feeders and other feeders it only measures current and sends it to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.`,
+    "Symbols (IEC 60617 style): circuit-breaker = switch with a cross; contactor (KM) = switch with an arc; CT = circle on the conductor; relay = rectangle, I> overcurrent measuring (MPR); M = motor; two circles = transformer.",
+    "Dashed line beside a cable leg = spare run provision in the outgoing panel (no cable connected). Cable sizes: to be sized.",
+    "Ethernet (PROFINET): the MPRs are on the relay switches; the incomer and bus coupler ACBs and the MFMs are on separate switches. MFM: one per incomer and one per outgoing feeder, not drawn.",
+  ].flatMap((t) => wrap(t, Math.floor((width - 68) / 4.9), 20));
+  const extra = (legend.length - 5) * 13, height = set.sections.length * rowH + 30 + 70 + extra;
   let g = "";
 
   set.sections.forEach((sec, ri) => {
@@ -144,14 +151,7 @@ export function renderSetSvg(model: SldModel, set: SldSet, opts: { standbyOn?: b
     }
   });
 
-  const ly = height - 88;
-  const legend = [
-    `TM = thermal-magnetic release (motors: MPCB below ${model.basis.thermalMagneticMccbFromKw} kW${model.basis.mpcbMaxA ? ` up to ${model.basis.mpcbMaxA} A` : ""}, MCCB ${model.basis.thermalMagneticMccbFromKw} kW and above, ${model.basis.motorPoles}P); LSIG = electronic release (feeders, VFD input and ACBs; LSIG settings, Icu and Ics: pending fault data).`,
-    `CT primary/${model.basis.ct.meteringSecondaryA}/${model.basis.ct.protectionSecondaryA} A = metering (class ${model.basis.ct.meteringClass}) / protection (class ${model.basis.ct.protectionClass}); TBD = to be defined (the CT list starts at 100 A); MPR = motor protection relay on PROFINET (on VFD feeders and other feeders it only measures current and sends it to the PLC); KM = contactor; Y-D = star-delta; SS = soft starter.`,
-    "Symbols (IEC 60617 style): circuit-breaker = switch with a cross; contactor (KM) = switch with an arc; CT = circle on the conductor; relay = rectangle, I> overcurrent measuring (MPR); M = motor; two circles = transformer.",
-    "Dashed line beside a cable leg = spare run provision in the outgoing panel (no cable connected). Cable sizes: to be sized.",
-    "Ethernet (PROFINET): the MPRs are on the relay switches; the incomer and bus coupler ACBs and the MFMs are on separate switches. MFM: one per incomer and one per outgoing feeder, not drawn.",
-  ];
+  const ly = height - 88 - extra;
   legend.forEach((t, i) => { g += text(34, ly + i * 13, t, { size: 9.5, fill: C.muted, anchor: "start" }); });
   const label = `Single-line diagram of set ${set.index}: ${set.sections.length} transformers of ${fmt(model.ratingKva)} kVA feed ${set.sections.length} bus sections; each feeder shows breaker, CT ratio and description.`;
   const n = model.equipNotes, v = model.voltageV;
