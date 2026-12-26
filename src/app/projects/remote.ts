@@ -45,7 +45,7 @@ function revsOf(i: Index, project: string): Map<string, number> {
 const sameRevs = (a: Map<string, number>, b: Map<string, number>) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
 
 /** Reads what is new. Returns the projects that differ from the copy held here, and the numbers of all projects. */
-async function pull(only?: string): Promise<{ rows: Row[]; ids: string[]; basis: number }> {
+async function pull(only?: string): Promise<{ rows: Row[]; ids: string[]; basis: number; library: number }> {
   const i = await call<Index>("/api/plant"), rows: Row[] = [];
   for (const p of i.projects) {
     if (only && p.id !== only) continue;
@@ -68,7 +68,7 @@ async function pull(only?: string): Promise<{ rows: Row[]; ids: string[]; basis:
     rows.push({ id: p.id, rev: count, project });
   }
   for (const id of [...held.keys()]) if ((!only || id === only) && !i.projects.some((p) => p.id === id)) held.delete(id);
-  return { rows, ids: i.projects.map((p) => p.id), basis: i.settings.find((x) => x.key === "design-basis")?.rev ?? 0 };
+  return { rows, ids: i.projects.map((p) => p.id), basis: i.settings.find((x) => x.key === "design-basis")?.rev ?? 0, library: i.settings.find((x) => x.key === "equipment-library")?.rev ?? 0 };
 }
 export const readNew = () => pull();
 export const isHeld = (id: string) => held.has(id);
@@ -140,3 +140,7 @@ export const basisIsNew = (rev: number) => rev !== basisRev;
 export async function writeBasis(data: unknown): Promise<boolean> {
   try { await send([{ op: "settings", key: "design-basis", data, rev: basisRev }]); basisRev++; return true; } catch (e) { if (e instanceof Problem && e.status === 409) return false; throw e; }
 }
+
+/* ---- the equipment library: one for all projects (library/store.ts) ---- */
+export const readLibrary = () => call<{ data: unknown; rev: number } | null>("/api/plant?library");
+export const writeLibrary = (data: Record<string, unknown>, rev: number) => send([{ op: "settings", key: "equipment-library", data, rev }]);

@@ -20,8 +20,21 @@ app; the yellow cells are typed. Typed values are stored as they are. **Nothing 
   Changed cells turn green, and one undo takes all of them back.
 - An item that disappears from the design keeps its details, marked "not in the design".
 
-Steps 1 and 2 of the equipment data. To come, each after approval: library and own fields, more fields on the SLD and in the
-ECR report. Cables wait for data.
+## Library and own fields
 
-In the code: `src/core/equipment.ts`, `src/core/feeder-rows.ts`, `src/core/equipment-data-workbook.ts`, `src/app/equipment/`. Stored in `Ecr.equip` (database: `power.ecr_design.equipment`); tag, ratio, vector
+The Library page (`/library`) holds the user's standard equipment, one list for all projects. It starts empty: the app brings no data of makers.
+
+- **Fill it** by typing in the last line of a tab, from an Excel file ("Excel" gives one with empty lines), or with "Save to library…" on an item of the Equipment page.
+- **Use it:** choose items on the Equipment page, then "Library…". Blank cells are filled; where a typed value differs, the app asks whether to keep or replace it.
+  Tag, check note and remarks are never touched. The item keeps a link to the entry (`lib`), shown in its Library column; "(differs)" means that values are not the same any more.
+- **A changed entry is never put into items by itself.** Its panel on the Library page lists the items with other values: now, library, and a tick. Ticked at the start are blank
+  cells and values that the entry had before a change made on that page since it was opened; other values may have been changed on purpose. An updated item loses its check mark.
+- **Removing an entry** leaves the values of the items as they are.
+- **Own fields:** "+ Field…" adds a column to one kind of equipment, in all projects, in the library and in Excel. The column menu renames or removes it. Values of a removed
+  field are kept but not shown; a field added with the same name brings them back.
+- **Project files** carry the library along. Opening one adds the entries and fields that are missing here and changes none that are there.
+
+Steps 1 to 3 of the equipment data. To come, after approval: chosen fields on the SLD and in the ECR report. Cables wait for data.
+
+In the code: `src/core/equipment.ts`, `src/core/equipment-library.ts` (stored in `power.settings`, key `equipment-library`), `src/app/library/`, `src/core/feeder-rows.ts`, `src/core/equipment-data-workbook.ts`, `src/app/equipment/`. Stored in `Ecr.equip` (database: `power.ecr_design.equipment`); tag, ratio, vector
 group, impedance, make and remarks of a transformer stay in `Ecr.trafos`, where the SLD and the ECR page read them.

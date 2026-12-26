@@ -29,3 +29,4 @@ export * from "./boq-matrix";
 export * from "./plant";
 export * from "./equipment";
 export * from "./feeder-rows";
+export * from "./equipment-library";

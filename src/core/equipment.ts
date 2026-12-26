@@ -9,7 +9,7 @@ import type { Ecr, EcrSummary, TrafoData } from "./plant";
  */
 export type FeederKind = "breaker" | "motor" | "drive" | "ct";
 export type EquipKind = "trafo" | "panel" | "other" | FeederKind;
-export interface EquipField { id: string; title: string; section: "Rating" | "Construction" | "Make and documents"; width: number; /** Counted as missing while blank. */ needed?: boolean; hint?: string }
+export interface EquipField { id: string; title: string; section: "Rating" | "Construction" | "Make and documents" | "Own fields"; width: number; /** Counted as missing while blank. */ needed?: boolean; hint?: string }
 const make: EquipField = { id: "make", title: "Make", section: "Make and documents", width: 110, needed: true };
 const docs: EquipField[] = [
   { id: "sheet", title: "Datasheet no. / rev", section: "Make and documents", width: 175, hint: "Where the typed values come from" },
@@ -56,6 +56,10 @@ export const FEEDER_GIVEN: Record<FeederKind, { id: string; title: string; width
 };
 export const isFeederKind = (k: EquipKind): k is FeederKind => k in SORT;
 export const EQUIP_IDS = new Set(Object.values(EQUIP_FIELDS).flat().map((f) => f.id));
+/** Fields that the user added (equipment-library.ts). */
+export const isOwnField = (id: string) => /^x_[a-z0-9]{1,24}$/.test(id);
+/** `lib`: the entry of the library that an item was filled from. */
+const allowed = (id: string) => EQUIP_IDS.has(id) || id === "lib" || isOwnField(id);
 /** These stay where the ECR page and the SLD read them. */
 const TRAFO_IDS = ["tag", "ratio", "vector", "impedance", "make", "remarks"] as const;
 const inTrafo = (id: string): id is keyof TrafoData => (TRAFO_IDS as readonly string[]).includes(id);
@@ -82,6 +86,16 @@ const same = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() ==
 const isOwn = (l: LayoutItem) => l.kind === "panels" && /^(pmcc|pcc|imcc)$/i.test(l.type.trim());
 
 export const typedOf = (e: Pick<Ecr, "trafos" | "equip">, key: string): Record<string, string> => ({ ...(e.equip?.[key] ?? {}), ...(key.startsWith("t|") ? (e.trafos[key.slice(2)] as Record<string, string> | undefined) ?? {} : {}) });
+
+/** Name of an item by its key alone, also when the design does not have it any more. */
+export function keyLabel(ecr: Ecr, key: string): string {
+  const [sort, a, ...rest] = key.split("|"), id = rest.join("|"), tag = (x: string) => [...ecr.pmccs, ...ecr.imccs].find((p) => p.id === x)?.tag ?? "";
+  if (sort === "l") return key.slice(2);
+  if (sort === "p") return tag(a) || key;
+  if (sort === "i") return `${tag(a) || "IMCC"}, no. ${id}`;
+  if (sort === "t") return ecr.trafos[key.slice(2)]?.tag || `${tag(a)} ${rest[1] ?? ""}`.trim() || key;
+  return id.startsWith("=") ? id.slice(1).toUpperCase() : `${tag(a)} ${id.startsWith("@out") ? "outgoing to IMCC" : id.startsWith("@bc") ? "bus coupler" : "incomer"} ${rest.at(-1)}`.trim();
+}
 
 /** All items of an ECR. `s` gives the transformers and IMCCs of the present design. */
 export function equipmentOf(ecr: Ecr, s: EcrSummary): EquipItem[] {
@@ -157,15 +171,16 @@ export function setEquip(ecr: Ecr, edits: readonly EquipEdit[]): Ecr {
   };
   const checked = new Set(edits.filter((e) => e.id === "checked").map((e) => e.key));
   for (const e of edits) {
-    if (!EQUIP_IDS.has(e.id)) continue;
+    if (!allowed(e.id)) continue;
     const old = typedOf({ equip, trafos }, e.key);
     if ((old[e.id] ?? "") === (e.value.trim() ? e.value.slice(0, 200) : "")) continue;
     write(e.key, e.id, e.value);
-    if (e.id !== "checked" && old.checked && !checked.has(e.key)) write(e.key, "checked", ""); // it was checked with the old value
+    if (e.id !== "checked" && e.id !== "lib" && old.checked && !checked.has(e.key)) write(e.key, "checked", ""); // it was checked with the old value
     // A transformer of the layout app gets its place in the design: what was typed for it comes along.
     const from = `l|${(ecr.shared?.items ?? []).find((l) => l.kind === "transformers" && same(l.tag, e.value))?.tag ?? ""}`;
     if (e.id === "tag" && e.key.startsWith("t|") && equip[from]) { for (const [id, v] of Object.entries(equip[from])) if (!typedOf({ equip, trafos }, e.key)[id]) write(e.key, id, v); delete equip[from]; }
   }
+  for (const k of new Set(edits.map((e) => e.key))) if (equip[k]?.lib && Object.keys(typedOf({ equip, trafos }, k)).length === 1) delete equip[k]; // all values cleared: no link either
   return { ...ecr, equip, trafos };
 }
 /** The items that differ between two versions, as they are in `a`. */
@@ -185,7 +200,7 @@ export function sanitizeEquip(raw: unknown): Record<string, Record<string, strin
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}, out: Record<string, Record<string, string>> = {};
   for (const [k, v] of Object.entries(o).slice(0, 40_000)) {
     if (!/^[tpilbmdc]\|./.test(k) || k.length > 200 || !v || typeof v !== "object") continue;
-    const n = Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => EQUIP_IDS.has(e[0]) && typeof e[1] === "string" && e[1].trim() !== "").map(([id, t]) => [id, t.slice(0, 200)]));
+    const n = Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => allowed(e[0]) && typeof e[1] === "string" && e[1].trim() !== "").map(([id, t]) => [id, t.slice(0, 200)]));
     if (Object.keys(n).length) out[k] = n;
   }
   return out;
@@ -195,13 +210,13 @@ export function sanitizeEquip(raw: unknown): Record<string, Record<string, strin
 export const EQUIP_KINDS: { kind: EquipKind; sheet: string }[] = [{ kind: "trafo", sheet: "Transformers" }, { kind: "panel", sheet: "PMCC and IMCC" }, { kind: "other", sheet: "Other panels" }, { kind: "breaker", sheet: "Breakers" }, { kind: "motor", sheet: "Motors" }, { kind: "drive", sheet: "VFD and soft starters" }, { kind: "ct", sheet: "CT and MPR" }];
 export const KEY_TITLE = "Key (do not change)";
 /** The changed cells of a workbook that was made by `equipmentWorkbookBuffer`. Rows are found by their key, columns by their title. */
-export function readEquipment(sheets: readonly { sheet: string; data: readonly (readonly unknown[])[] }[], items: readonly EquipItem[]): { edits: EquipEdit[]; cleared: number; unknown: number; /** Changed rows whose tag has to be put right first. */ locked: number } | { error: string } {
+export function readEquipment(sheets: readonly { sheet: string; data: readonly (readonly unknown[])[] }[], items: readonly EquipItem[], fields: (k: EquipKind) => readonly EquipField[] = (k) => EQUIP_FIELDS[k]): { edits: EquipEdit[]; cleared: number; unknown: number; /** Changed rows whose tag has to be put right first. */ locked: number } | { error: string } {
   const edits: EquipEdit[] = []; let cleared = 0, unknown = 0, locked = 0, found = false;
   for (const { kind, sheet } of EQUIP_KINDS) {
     const rows = sheets.find((s) => s.sheet === sheet)?.data ?? [], h = rows.findIndex((r) => r.some((c) => c === KEY_TITLE));
     if (h < 0) continue;
     found = true;
-    const col = (t: string) => rows[h].findIndex((c) => String(c ?? "").trim() === t), k = col(KEY_TITLE), cols = EQUIP_FIELDS[kind].map((f) => ({ id: f.id, at: col(f.title) })).filter((c) => c.at >= 0);
+    const col = (t: string) => rows[h].findIndex((c) => String(c ?? "").trim() === t), k = col(KEY_TITLE), cols = fields(kind).map((f) => ({ id: f.id, at: col(f.title) })).filter((c) => c.at >= 0);
     for (const r of rows.slice(h + 1)) {
       const key = String(r[k] ?? ""), item = items.find((i) => i.key === key && i.kind === kind);
       if (!item) { if (key || r.some((c) => c !== null && c !== "")) unknown++; continue; }

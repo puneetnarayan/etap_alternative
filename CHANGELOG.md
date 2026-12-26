@@ -6,6 +6,8 @@
   app, with its dimensions. Set one value for many, show only what is missing, Excel out and back. Nothing is calculated from it.
 - **Equipment page, step 2:** tabs for breakers, motors, VFDs / soft starters and CTs / MPRs from the load lists. Details are kept by the tag of the load. Nameplate values
   that do not fit the design are marked. The IMCC load list has a Tag column too (it changes no result). Tables can keep their first columns in view.
+- **Library and own fields** (`/library`): standard equipment that the user enters once and puts into many items, from the table or an Excel file; it starts empty. A changed entry
+  is offered to the items that use it, never applied by itself. Columns of your own on the Equipment page, the Library and in Excel.
 - The server runs in Singapore (`vercel.json`), next to the database.
 - **Projects in the Neon database, with a shared password** (`docs/database.md`). Projects and ECRs are shared with the layout app; load lists, settings, IMCC feeds,
   transformer details and the design basis have tables of their own. Every change is saved by itself; other computers see it. Projects that are only in the browser

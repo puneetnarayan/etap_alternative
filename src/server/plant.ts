@@ -9,7 +9,7 @@ const OP = z.discriminatedUnion("op", [
   z.object({ op: z.literal("design"), ecr: uuid, auto: z.boolean(), feeds: json, trafos: json, /** Not sent by a page that is still open from before. */ equipment: json.optional(), rev }),
   z.object({ op: z.literal("panel"), ecr: uuid, id: key, kind: z.enum(["pmcc", "imcc"]), tag: z.string().trim().min(1).max(60), position: z.number().int(), data: json, rev }),
   z.object({ op: z.literal("panel.remove"), ecr: uuid, id: key, rev }),
-  z.object({ op: z.literal("settings"), key: z.literal("design-basis"), data: json, rev }),
+  z.object({ op: z.literal("settings"), key: z.enum(["design-basis", "equipment-library"]), data: json, rev }),
 ]);
 export const OPS = z.array(OP).min(1).max(500);
 export type Op = z.infer<typeof OP>;
