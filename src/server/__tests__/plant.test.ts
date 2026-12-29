@@ -97,6 +97,7 @@ describe.skipIf(!url)("projects in the database", () => {
     for (let k = 0; k < 8; k++) expect(await checkPassword(from("1.1.1.1"), "no", q(app))).toBe("wrong");
     expect(await checkPassword(from("1.1.1.1"), "right-password", q(app))).toBe("wait");
     expect(await checkPassword(from("2.2.2.2"), "right-password", q(app))).toBe("ok");
+    expect(await checkPassword(from("2.2.2.2"), " right-password\n", q(app))).toBe("ok"); expect(await checkPassword(from("2.2.2.2"), "right -password", q(app))).toBe("wrong");
     expect(JSON.stringify(await q(app)("select who from power.login_failures"))).not.toContain("1.1.1.1");
   });
 });
