@@ -78,7 +78,7 @@ export default function ProjectsPage() {
   };
 
   const card = (p: PlantProject, e: Ecr, s: EcrSummary | undefined) => (
-    <div key={e.id} className="pj-card" role="link" tabIndex={0} aria-label={`Open ${e.name}`} onClick={() => goTo(p.id, e.id)} onKeyDown={(k) => { if (k.key === "Enter" && k.target === k.currentTarget) goTo(p.id, e.id); }}>
+    <div key={e.id} className="pj-card glass" role="link" tabIndex={0} aria-label={`Open ${e.name}`} onClick={() => goTo(p.id, e.id)} onKeyDown={(k) => { if (k.key === "Enter" && k.target === k.currentTarget) goTo(p.id, e.id); }}>
       <div style={{ display: "flex", gap: 6, alignItems: "center" }}><b style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>🏢 {e.name}{e.shared?.department ? <small style={{ fontWeight: 400, color: "#666" }}> · {e.shared.department}</small> : null}</b><Status s={s} /><More name={e.name} items={ecrMenu(p, e)} /></div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, margin: "5px 0" }}>{e.pmccs.map((x) => <span key={x.id} style={chip(BLUE)}>{x.tag}</span>)}{s ? s.imccs.map((x) => <span key={x.tag} style={chip(TEAL)}>{x.tag}</span>) : e.imccs.map((x) => <span key={x.id} style={chip(TEAL)}>{x.tag}</span>)}</div>
       <div style={{ color: "#666", fontSize: 12 }}>{s?.status === "empty" ? "Open it and add a PMCC or IMCC load list" : s ? [...s.pmccs.flatMap((x) => x.groups).reduce((m, g) => m.set(g.ratingKva, (m.get(g.ratingKva) ?? 0) + g.count), new Map<number, number>())].map(([k, c]) => `${c} × ${fmtInt(k)} kVA`).concat(s.worstPct !== undefined ? [`highest set loading ${fmtPct(s.worstPct)} %`] : []).join(" · ") : " "}</div>
@@ -86,7 +86,7 @@ export default function ProjectsPage() {
   );
   return (
     <main onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }} onDrop={(e) => { e.preventDefault(); setOver(false); void readFile(e.dataTransfer.files[0]); }} style={{ minHeight: "calc(100dvh - var(--top, 34px) - 20px)", outline: over ? "3px dashed #7fc9ac" : undefined }}>
-      <style>{".pj-card{border:1px solid #d9d9d9;border-radius:8px;padding:7px 9px;background:#fff;color:#222;cursor:pointer}.pj-card:hover,.pj-card:focus-visible{border-color:#4A86C5;box-shadow:0 1px 5px rgba(0,0,0,.14)}.pj-add{border:2px dashed #cbbf9f;border-radius:8px;background:#FFFDF7;color:#7a6f58;min-height:66px}"}</style>
+      <style>{".pj-card{padding:7px 9px;color:#222;cursor:pointer}.pj-card:hover,.pj-card:focus-visible{border-color:#4A86C5;box-shadow:0 0 0 .5px #4A86C5,0 8px 22px rgba(45,70,105,.16)}.pj-add{border:2px dashed #cbbf9f;border-radius:12px;background:rgba(255,253,247,.55);color:#7a6f58;min-height:66px}"}</style>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
         <h1 style={{ margin: 0, fontSize: 19 }}>Projects / departments</h1><span style={{ flex: 1 }} />
         {real.length > 0 && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find" aria-label="Find a project, ECR or panel" style={{ width: 130, padding: "2px 8px" }} />}

@@ -74,7 +74,7 @@ export function TopBar(p: {
   }, []);
   const wait = useRef<ReturnType<typeof setTimeout>>(undefined); // the mouse only passing over ☰ does not open it
   return (
-    <header ref={bar} style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 10px", borderBottom: `1px solid ${pastel.line}`, background: "#fff", position: "sticky", top: 0, zIndex: 15, flexWrap: "wrap", rowGap: 3 }}>
+    <header ref={bar} className="glass-bar" style={{ display: "flex", alignItems: "center", gap: 8, padding: "3px 10px", position: "sticky", top: 0, zIndex: 15, flexWrap: "wrap", rowGap: 3 }}>
       <button
         type="button" data-nav-button aria-label={p.onUnpin ? "Hide sidebar" : "Show sidebar"} aria-expanded={p.navShown} title={p.onUnpin ? "Unpin and hide the sidebar" : undefined}
         onClick={p.onUnpin ?? p.onPeek} onDragEnter={p.onPeek}
@@ -102,7 +102,7 @@ export function TopBar(p: {
           {menu && (
             <>
               <div onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 20 }} />
-              <div role="menu" aria-label="Export" style={{ position: "absolute", right: 12, top: "100%", width: 330, background: "#fff", border: "1px solid #d6d5cd", borderRadius: 10, boxShadow: "0 6px 20px rgba(0,0,0,.2)", padding: 6, zIndex: 21 }}>
+              <div role="menu" aria-label="Export" className="glass-pop" style={{ position: "absolute", right: 12, top: "100%", width: 330, padding: 6, zIndex: 21 }}>
                 {EXPORT_ITEMS.map((it) => {
                   const off = it.needs === "imcc" ? !p.hasImcc : !p.hasList;
                   return (
@@ -140,8 +140,8 @@ export function Palette({ onClose, onGo, onExport, hasList, hasImcc }: { onClose
   }, [q, onGo, onExport, hasList, hasImcc]);
   const go = (i: number) => { const e = entries[i]; if (e && !e.off) { onClose(); e.run(); } };
   return (
-    <div role="dialog" aria-label="Search" onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.25)", zIndex: 40, display: "flex", justifyContent: "center", paddingTop: 90 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 520, maxWidth: "92vw", background: "#fff", borderRadius: 10, boxShadow: "0 10px 30px rgba(0,0,0,.3)", padding: 8, alignSelf: "flex-start" }}>
+    <div role="dialog" aria-label="Search" className="glass-veil" onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 40, display: "flex", justifyContent: "center", paddingTop: 90 }}>
+      <div className="glass-pop" onClick={(e) => e.stopPropagation()} style={{ width: 520, maxWidth: "92vw", padding: 8, alignSelf: "flex-start" }}>
         <input
           ref={input} value={q} placeholder="Go to a page or start a download…" aria-label="Search pages and downloads"
           onChange={(e) => { setQ(e.target.value); setSel(0); }}
@@ -189,8 +189,8 @@ export function SideNav({ pinned, peek, setPeek, canPin, setPinned, children }: 
     return () => { clearTimeout(t); document.removeEventListener("pointermove", move); document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key); };
   }, [over, setPeek]);
   return (
-    <nav ref={nav} aria-label="Main" style={{ display: pinned || over ? "block" : "none", width: 236, flexShrink: 0, borderRight: `1px solid ${pastel.line}`, background: pastel.sand, padding: "4px 8px 8px", boxSizing: "border-box", overflowY: "auto", top: "var(--top, 34px)", height: "calc(100dvh - var(--top, 34px))",
-      ...(pinned ? { position: "sticky" } : { position: "fixed", left: 0, zIndex: 16, boxShadow: "4px 0 16px rgba(0,0,0,.2)" }) }}>
+    <nav ref={nav} aria-label="Main" className={over ? "glass-side over" : "glass-side"} style={{ display: pinned || over ? "block" : "none", width: 236, flexShrink: 0, padding: "4px 8px 8px", boxSizing: "border-box", overflowY: "auto", top: "var(--top, 34px)", height: "calc(100dvh - var(--top, 34px))",
+      ...(pinned ? { position: "sticky" } : { position: "fixed", left: 0, zIndex: 16 }) }}>
       {canPin && <button type="button" aria-pressed={pinned} onClick={() => setPinned(!pinned)} title={pinned ? "Unpin: hide the sidebar; it pops up when you point at ☰" : "Pin: keep the sidebar beside the page"}
         style={{ float: "right", fontSize: 12, padding: "1px 8px", background: pinned ? "#B5EAD7" : "#fff" }}>📌 {pinned ? "Pinned" : "Pin"}</button>}
       {children}

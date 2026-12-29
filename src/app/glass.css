@@ -1,0 +1,40 @@
+/*
+ * Frosted glass finish. Bars, sidebar, cards, menus and windows are glass; tables, sheets and drawings stay (nearly) solid, so that numbers are easy to read.
+ * backdrop-filter makes an element the frame of the position:fixed things inside it. So it is only on layers (::before) and on boxes without such children.
+ */
+:root {
+  --glass: rgba(255, 255, 255, .64); --glass-bar: rgba(255, 255, 255, .62); --glass-side: rgba(244, 247, 251, .55); --glass-pop: rgba(252, 253, 255, .86); --glass-solid: #fbfcfe;
+  --glass-edge: rgba(255, 255, 255, .95); --glass-line: rgba(74, 100, 138, .2);
+  --glass-shadow: 0 0 0 .5px rgba(74, 100, 138, .2), 0 1px 2px rgba(45, 70, 105, .05), 0 6px 18px rgba(45, 70, 105, .08), inset 0 1px 0 var(--glass-edge);
+  --glass-float: 0 0 0 .5px rgba(50, 72, 105, .28), 0 18px 50px rgba(30, 50, 85, .26), 0 2px 8px rgba(30, 50, 85, .1), inset 0 1px 0 var(--glass-edge);
+  --glass-blur: blur(22px) saturate(175%);
+}
+body { background: #edf2f8; -webkit-font-smoothing: antialiased; }
+/* Soft light behind the glass. Fixed, so that scrolling does not redraw it. */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(48rem 36rem at 4% -6%, #cfe2fb 0, transparent 68%), radial-gradient(44rem 34rem at 100% 0, #e4daf8 0, transparent 66%), radial-gradient(46rem 36rem at 88% 104%, #cfeee4 0, transparent 68%), radial-gradient(40rem 32rem at 10% 106%, #fdeed9 0, transparent 66%), linear-gradient(#f2f6fb, #e9eff7); }
+
+.glass-bar { border-bottom: 1px solid var(--glass-line); }
+.glass-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--glass-bar); box-shadow: inset 0 1px 0 var(--glass-edge), 0 4px 16px rgba(45, 70, 105, .06); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.glass-side { background: var(--glass-side); border-right: 1px solid var(--glass-line); box-shadow: inset -1px 0 0 rgba(255, 255, 255, .7); }
+.glass-side.over { background: var(--glass-pop); box-shadow: var(--glass-float); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.glass { background: var(--glass); border: 1px solid rgba(255, 255, 255, .75); border-radius: 12px; box-shadow: var(--glass-shadow); }
+.glass-pop { background: var(--glass-pop); border: 1px solid rgba(255, 255, 255, .8); border-radius: 16px; box-shadow: var(--glass-float); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.glass-veil { background: rgba(38, 54, 82, .24); }
+.paper { background: #fff; border: 1px solid var(--glass-line); border-radius: 12px; box-shadow: 0 1px 2px rgba(45, 70, 105, .05), 0 6px 18px rgba(45, 70, 105, .07); }
+table { background: rgba(255, 255, 255, .88); }
+fieldset { background: var(--glass) !important; border: 1px solid rgba(74, 100, 138, .22) !important; border-radius: 12px; }
+
+/* Controls: a light upper edge and a soft lower shadow. Buttons that look like a line of text, a tab or a menu item stay flat. */
+button { border-radius: 9px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 9px 9px -7px rgba(255, 255, 255, .75), 0 1px 2px rgba(45, 70, 105, .1); transition: box-shadow .15s, background-color .15s, filter .15s; }
+button:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 9px 9px -7px rgba(255, 255, 255, .75), 0 2px 7px rgba(45, 70, 105, .17); }
+button:active:not(:disabled) { box-shadow: inset 0 1px 3px rgba(45, 70, 105, .22); }
+button:is([role=tab], [role=menuitem], [role=switch], [style*="border: none"], [style*="border:none"], [style*="border-width: medium"], .cn-pick, .row, .flat), .cn-list button, .ed .menu button { box-shadow: none !important; }
+input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea { border-radius: 8px; }
+button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline: 2px solid #2a78d6; outline-offset: 1px; }
+
+/* Without blur, with "reduce transparency", and on paper: solid. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --glass-bar: var(--glass-solid); --glass-pop: var(--glass-solid); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { :root { --glass: #fff; --glass-bar: #fff; --glass-side: #f3f6fa; --glass-pop: #fff; --glass-blur: none; --glass-line: #8a98ab; } body::before { background: #eef2f7; } }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+@media print { body { background: #fff; } body::before { display: none; } .glass, .paper, .glass-pop { box-shadow: none; } }

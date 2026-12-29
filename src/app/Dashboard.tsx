@@ -6,7 +6,7 @@ import { feederSchedule, fmtInt, fmtPct } from "@/core";
 import LoadListZones from "./LoadListZones";
 import { useShell } from "./AppShell";
 
-const card = { background: "#fff", border: "1px solid #E1E0D9", borderRadius: 10, padding: 12, boxShadow: "0 1px 3px rgba(0,0,0,.06)" };
+const card = { padding: 12 };
 const pill = (tone: "warn" | "open" | "later") => ({
   display: "inline-block", minWidth: 50, textAlign: "center" as const, borderRadius: 9, padding: "1px 8px", fontSize: 11, marginRight: 8,
   background: tone === "warn" ? "#FFF1C9" : tone === "open" ? "#F9D6D6" : "#E8E7E2", color: tone === "warn" ? "#8a5a00" : tone === "open" ? "#a02020" : "#666",
@@ -38,7 +38,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
   ];
   const current = steps.findIndex((s) => !s.done);
   const kpi = (label: string, value: string, note: string) => (
-    <div style={card}><div style={{ fontSize: 12, color: "#52514e" }}>{label}</div><div style={{ fontSize: 24, fontWeight: 700 }}>{value}</div><div style={{ fontSize: 11, color: "#898781" }}>{note}</div></div>
+    <div className="glass" style={card}><div style={{ fontSize: 12, color: "#52514e" }}>{label}</div><div style={{ fontSize: 24, fontWeight: 700 }}>{value}</div><div style={{ fontSize: 11, color: "#898781" }}>{note}</div></div>
   );
   const todo: { done: boolean; text: string; href?: string }[] = [
     { done: !!loadList, text: "Add the PMCC load list (and the IMCC list if you have one)" },
@@ -66,7 +66,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
         {kpi("IMCC incomers", imccList ? String(imccFeeders.length) : "—", imccList ? "added as PMCC feeders (switch permitting)" : "no IMCC list")}
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-        <div style={{ ...card, flex: "1.3 1 340px" }}>
+        <div className="glass" style={{ ...card, flex: "1.3 1 340px" }}>
           <b>Next steps</b>
           {todo.map((t) => (
             <div key={t.text} style={{ display: "flex", alignItems: "center", gap: 8, padding: "5px 0", borderBottom: "1px solid #eee" }}>
@@ -75,7 +75,7 @@ export default function Dashboard({ children }: { children: ReactNode }) {
             </div>
           ))}
         </div>
-        <div style={{ ...card, flex: "1 1 340px" }}>
+        <div className="glass" style={{ ...card, flex: "1 1 340px" }}>
           <b>Open items</b>
           {OPEN_ITEMS.map((o) => <div key={o.text} style={{ padding: "5px 0", borderBottom: "1px solid #eee" }}><span style={pill(o.tone)}>{o.tone === "warn" ? "review" : o.tone}</span>{o.text}</div>)}
           <div style={{ fontSize: 11, color: "#898781", marginTop: 6 }}>Everything on these pages is preliminary until an engineer has checked it.</div>

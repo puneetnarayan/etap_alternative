@@ -12,9 +12,9 @@ export default function Ask({ q, close }: { q: Question; close: () => void }) {
   const bad = v.trim() === "" ? " " : q.check?.(v.trim());
   const style = { width: "100%", boxSizing: "border-box" as const, padding: "5px 7px", background: "#FFFBE6", border: "1px solid #d9cf9f", borderRadius: 6, font: "inherit" };
   return (
-    <div onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.28)", zIndex: 40, display: "grid", placeItems: "center", padding: 12 }}>
-      <form role="dialog" aria-modal="true" aria-label={q.title} onKeyDown={(e) => { if (e.key === "Escape") close(); }} onSubmit={(e) => { e.preventDefault(); if (!bad) { close(); q.run(v.trim()); } }}
-        style={{ background: "#fff", borderRadius: 10, padding: 16, width: "min(420px, 100%)", boxShadow: "0 10px 30px rgba(0,0,0,.3)", fontSize: 13 }}>
+    <div onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }} className="glass-veil" style={{ position: "fixed", inset: 0, zIndex: 40, display: "grid", placeItems: "center", padding: 12 }}>
+      <form role="dialog" className="glass-pop" aria-modal="true" aria-label={q.title} onKeyDown={(e) => { if (e.key === "Escape") close(); }} onSubmit={(e) => { e.preventDefault(); if (!bad) { close(); q.run(v.trim()); } }}
+        style={{  padding: 16, width: "min(420px, 100%)", fontSize: 13 }}>
         <h2 style={{ margin: "0 0 10px", fontSize: 17 }}>{q.title}</h2>
         <label><span style={{ display: "block", color: "#666", fontSize: 12, marginBottom: 2 }}>{q.label}</span>
           {q.choices ? <select ref={field} value={v} onChange={(e) => setV(e.target.value)} style={style}>{q.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>

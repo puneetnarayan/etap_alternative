@@ -6,7 +6,7 @@ export default function SupplyOverview({ ecr, s }: { ecr: Ecr; s: EcrSummary }) 
   const px = (i: number) => ((i + 0.5) * W) / ecr.pmccs.length, ix = (i: number) => ((i + 0.5) * W) / s.imccs.length;
   const pw = Math.min(200, W / ecr.pmccs.length - 16), iw = Math.min(110, W / s.imccs.length - 12);
   return (
-    <div style={{ overflowX: "auto", background: "#fff", border: "1px solid #ddd", borderRadius: 8, padding: 4 }}>
+    <div className="paper" style={{ overflowX: "auto", padding: 4 }}>
       <svg data-overview viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Supply overview: which PMCC feeds which IMCC" style={{ display: "block", margin: "0 auto", fontFamily: "inherit" }}>
         {s.imccs.flatMap((i, n) => i.feeds.map((f, k) => {
           const p = ecr.pmccs.findIndex((x) => x.id === f.pmcc);

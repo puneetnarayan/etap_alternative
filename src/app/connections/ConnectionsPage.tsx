@@ -50,7 +50,7 @@ export default function ConnectionsPage() {
     <div className="cn" style={{ fontSize: 13, display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-start" }}>
       <style>{".cn button{white-space:nowrap}.cn-list button{display:block;width:100%;text-align:left;border:none;border-left:3px solid transparent;border-radius:4px;background:none;padding:2px 7px;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}.cn-list button:hover{background:#eef4fb}.cn-list button[aria-current=true]{background:#DDEBFA;border-left-color:#2A66B0;font-weight:700}.cn-pick{border:none;background:none;padding:0;font:inherit;color:#2A66B0;text-decoration:underline;text-align:left;white-space:normal!important}"}</style>
       <h1 style={{ position: "absolute", width: 1, height: 1, margin: 0, overflow: "hidden", clipPath: "inset(50%)" }}>Connections</h1>
-      <nav aria-label="Items" className="cn-list" style={{ flex: "0 0 245px", minWidth: 0, boxSizing: "border-box", height, display: "flex", flexDirection: "column", border: "1px solid #ddd", borderRadius: 8, background: "#fff", padding: 5 }}>
+      <nav aria-label="Items" className="cn-list glass" style={{ flex: "0 0 245px", minWidth: 0, boxSizing: "border-box", height, display: "flex", flexDirection: "column", padding: 5 }}>
         <input type="search" aria-label="Find an item" value={find} onChange={(e) => setFind(e.target.value)} placeholder="🔍 Find tag, name, place or kW" style={{ width: "100%", boxSizing: "border-box", padding: "3px 8px", background: "#FFFBE6", marginBottom: 4 }} />
         <div ref={items} style={{ overflowY: "auto", flex: 1 }}>
           {groups.map((g) => { const all = more.includes(g.title), items = all ? g.items : g.items.slice(0, SHOWN); return (

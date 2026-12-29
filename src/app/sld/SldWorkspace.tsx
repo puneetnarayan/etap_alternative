@@ -69,7 +69,7 @@ export default function SldWorkspace(p: WorkspaceProps) {
   const tabs: { key: Tab; label: string }[] = [
     { key: "drawing", label: "Drawing" }, { key: "schedule", label: `Feeder schedule (${sched.length})` }, { key: "boq", label: "BOQ matrix" }, { key: "notes", label: "Notes and legend" },
   ];
-  const panel = { background: "#fff", border: "1px solid #E1E0D9", borderRadius: 10, padding: 10, boxShadow: "0 1px 3px rgba(0,0,0,.06)" };
+  const panel = { padding: 10 };
   const row = { display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderBottom: "1px solid #eee", cursor: "pointer" };
 
   return (
@@ -89,7 +89,7 @@ export default function SldWorkspace(p: WorkspaceProps) {
         {p.edit}
         {tab === "drawing" && set && (
           <>
-            <div style={{ display: "flex", gap: 6, alignItems: "center", background: "#F3F3F1", border: "1px solid #E1E0D9", borderRadius: 8, padding: "4px 8px", marginBottom: 6, flexWrap: "wrap" }}>
+            <div className="glass" style={{ display: "flex", gap: 6, alignItems: "center", padding: "4px 8px", marginBottom: 6, flexWrap: "wrap" }}>
               <button type="button" aria-label="Zoom out" onClick={() => zoomCentre(1 / 1.25)}>−</button>
               <span style={{ minWidth: 48, textAlign: "center" }} aria-live="polite">{Math.round(t.s * 100)} %</span>
               <button type="button" aria-label="Zoom in" onClick={() => zoomCentre(1.25)}>＋</button>
@@ -133,7 +133,7 @@ export default function SldWorkspace(p: WorkspaceProps) {
         {tab === "notes" && <div>{p.notes}</div>}
       </div>
 
-      <aside aria-label="Options" style={{ ...panel, width: 270, flexShrink: 0 }}>
+      <aside aria-label="Options" className="glass" style={{ ...panel, width: 270, flexShrink: 0 }}>
         <b>Options</b>
         <div style={{ margin: "4px 0" }}><div style={{ fontSize: 12, marginBottom: 3 }}>Drawing style</div><StyleButtons st={p.st} column /><div style={{ marginTop: 5 }}><ShowFieldsButton type="pmcc" /></div></div>
         {set && <SectionButtons st={p.st} set={set} />}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Frosted glass finish** on all screens and in all views: header, sidebar, cards, menus and windows. Tables, sheets and drawings stay solid white for easy reading.
+  It turns solid with the "reduce transparency" setting of the computer. Appearance only: no calculation, data or export changes.
 - **Equipment page** (`/equipment`, `docs/equipment.md`): nameplate data, make, datasheet and check note for transformers, PMCCs, IMCCs and the other panels of the layout
   app, with its dimensions. Set one value for many, show only what is missing, Excel out and back. Nothing is calculated from it.
 - **Equipment page, step 2:** tabs for breakers, motors, VFDs / soft starters and CTs / MPRs from the load lists. Details are kept by the tag of the load. Nameplate values
