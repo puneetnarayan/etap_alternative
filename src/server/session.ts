@@ -34,7 +34,10 @@ export async function checkPassword(r: Request, given: unknown, q: Query): Promi
   const who = createHmac("sha256", env().url).update(r.headers.get("x-real-ip") ?? r.headers.get("x-forwarded-for") ?? "?").digest("base64url").slice(0, 22);
   const [n] = await q(`select count(*)::int n from power.login_failures where who=$1 and at>now()-interval '${WINDOW}'`, [who]);
   if ((n.n as number) >= MAX_WRONG) return "wait";
-  if (typeof given === "string" && equal(given, env().password)) { await q("delete from power.login_failures where who=$1 or at<now()-interval '1 day'", [who]); return "ok"; }
+  if (typeof given === "string" && (equal(given, env().password) || equal(given.trim(), env().password))) { // a copied password often has a space or line end
+    await q("delete from power.login_failures where who=$1 or at<now()-interval '1 day'", [who]);
+    return "ok";
+  }
   await q("insert into power.login_failures(who) values($1)", [who]);
   return "wrong";
 }

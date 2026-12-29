@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Login:** a Show / Hide button for the password, and spaces before or after it are ignored.
 - **Frosted glass finish** on all screens and in all views: header, sidebar, cards, menus and windows. Tables, sheets and drawings stay solid white for easy reading.
   It turns solid with the "reduce transparency" setting of the computer. Appearance only: no calculation, data or export changes.
 - **Equipment page** (`/equipment`, `docs/equipment.md`): nameplate data, make, datasheet and check note for transformers, PMCCs, IMCCs and the other panels of the layout
