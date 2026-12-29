@@ -33,7 +33,9 @@ button:is([role=tab], [role=menuitem], [role=switch], [style*="border: none"], [
 input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea { border-radius: 8px; }
 button:focus-visible, a:focus-visible, [role=button]:focus-visible { outline: 2px solid #2a78d6; outline-offset: 1px; }
 
-.gate-pw::-ms-reveal { display: none; } /* Edge has its own eye; the Show button does this */
+.gate-pw::-ms-reveal { display: none; } /* Edge has its own eye */
+.gate-eye { position: absolute; right: 3px; top: 3px; bottom: 3px; width: 34px; padding: 0; display: grid; place-items: center; background: transparent !important; border-color: transparent; color: #5b6675; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.gate-eye:active, .gate-eye[data-on=true] { color: #1f5f9e; background: #DDEBFA !important; }
 
 /* Without blur, with "reduce transparency", and on paper: solid. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --glass-bar: var(--glass-solid); --glass-pop: var(--glass-solid); } }

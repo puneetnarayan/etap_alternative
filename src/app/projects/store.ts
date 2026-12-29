@@ -25,6 +25,10 @@ interface State { ready: boolean; projects: PlantProject[]; at: At | null; /** C
   mode: "browser" | "database" | null;
   /** The password is needed. */
   login: boolean;
+  /** A reset link can be sent. */
+  canReset: boolean;
+  /** Opened with a reset link: its token. */
+  token: string;
   /** Why the projects could not be opened at all. */
   failed: string;
   /** Changes are on their way. */
@@ -35,7 +39,7 @@ interface State { ready: boolean; projects: PlantProject[]; at: At | null; /** C
 /** A change of a project. It is applied on screen and again to the stored version, so it must give the same both times: make new ids outside of it. */
 type Edit = (p: PlantProject) => PlantProject;
 
-const START: State = { ready: false, projects: [], at: null, turn: 0, error: "", mode: null, login: false, failed: "", saving: false, local: [] };
+const START: State = { ready: false, projects: [], at: null, turn: 0, error: "", mode: null, login: false, canReset: false, token: "", failed: "", saving: false, local: [] };
 let s: State = START;
 const subs = new Set<() => void>();
 const set = (n: Partial<State>) => { s = { ...s, ...n }; subs.forEach((f) => f()); };
@@ -258,15 +262,20 @@ const SAMPLES = ["PMCC_sample_load_list.xlsx", "IMCC_sample_load_list.xlsx"];
 /** The sample files, also under the name of a changed download ("…_changed.xlsx"). */
 export const isSample = (name: string) => SAMPLES.some((x) => name.startsWith(x.replace(/\.xlsx$/i, "")));
 
+/** The token of a reset link (/#reset=…). */
+const readToken = () => { const t = /^#reset=([\w.-]+)$/.exec(window.location.hash)?.[1]; if (t) set({ token: t }); };
+export function dropToken() { if (s.token) { window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search); set({ token: "" }); } }
+
 /** Reads the projects once. `viewer`: a tab that only shows a drawing and never writes. */
 export function start(viewer: boolean): Promise<void> {
   readOnly = viewer;
+  readToken(); window.addEventListener("hashchange", readToken); // the same function: added once
   return (starting ??= (async () => {
     let rows: Row[] = [], error = "", local: PlantProject[] = [], basis: unknown = null;
     try {
       const x = await remote.call<remote.Session>("/api/session");
       if (x.mode === "database") {
-        set({ mode: "database", failed: x.error ?? "", login: !x.open && !x.error });
+        set({ mode: "database", failed: x.error ?? "", login: !x.open && !x.error, canReset: !!x.reset });
         if (!x.open) { starting = null; return; }
         basis = await remote.readBasis();
         rows = (await remote.readNew()).rows;
@@ -356,12 +365,14 @@ export async function copyToDatabase(): Promise<void> {
   }
 }
 /** Returns why it did not work. */
-export async function logIn(password: string): Promise<string> {
-  try { await remote.call("/api/session", "POST", { password }); } catch (e) { return (e as Error).message; }
-  set({ login: false });
+export async function logIn(password: string, /** From a reset link: the password is the new one. */ token?: string): Promise<string> {
+  try { await (token ? remote.call("/api/reset", "POST", { token, password }) : remote.call("/api/session", "POST", { password })); } catch (e) { return (e as Error).message; }
+  set({ login: false }); dropToken();
   if (s.ready) { set({ error: "" }); await flush(); if (basisNow !== undefined) await sendBasis(); void sync(); } else await start(readOnly);
   return "";
 }
+/** Sends the reset link to the address in the server settings. Returns why it did not work. */
+export const askReset = () => remote.call("/api/reset", "POST", {}).then(() => "", (e: Error) => e.message);
 /** Ends the session and takes the project data out of this browser tab. */
 export async function logOut(): Promise<void> {
   await flush();

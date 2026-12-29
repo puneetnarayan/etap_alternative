@@ -4,7 +4,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Query } from "../db";
 import { OPS, Refused, applyOps, readEcr, readIndex, readSetting, type Op } from "../plant";
-import { checkPassword, isLoggedIn, openCookie } from "../session";
+import { canReset, checkPassword, isLoggedIn, isToken, makeToken, openCookie, readSecret, sendLink, setPassword } from "../session";
 
 /** Needs an empty Postgres that may be written: TEST_DATABASE_URL (a login that can create roles). Skipped without it. */
 const url = process.env.TEST_DATABASE_URL;
@@ -92,26 +92,42 @@ describe.skipIf(!url)("projects in the database", () => {
     expect(await readSetting(q(app), "equipment-library")).toEqual({ data: { entries: [], fields: [] }, rev: 1 }); expect(await readSetting(q(app), "design-basis")).toEqual(before);
   });
   it("wrong passwords: refused, then a wait; others are not held up", async () => {
-    process.env.DATABASE_URL = "test"; process.env.APP_PASSWORD = "right-password";
+    process.env.DATABASE_URL = "test"; process.env.APP_PASSWORD = "right-password"; const s = await readSecret(q(app));
     const from = (ip: string) => new Request("https://x.test/api/session", { headers: { "x-real-ip": ip } });
-    for (let k = 0; k < 8; k++) expect(await checkPassword(from("1.1.1.1"), "no", q(app))).toBe("wrong");
-    expect(await checkPassword(from("1.1.1.1"), "right-password", q(app))).toBe("wait");
-    expect(await checkPassword(from("2.2.2.2"), "right-password", q(app))).toBe("ok");
-    expect(await checkPassword(from("2.2.2.2"), " right-password\n", q(app))).toBe("ok"); expect(await checkPassword(from("2.2.2.2"), "right -password", q(app))).toBe("wrong");
+    for (let k = 0; k < 8; k++) expect(await checkPassword(from("1.1.1.1"), "no", q(app), s)).toBe("wrong");
+    expect(await checkPassword(from("1.1.1.1"), "right-password", q(app), s)).toBe("wait");
+    expect(await checkPassword(from("2.2.2.2"), "right-password", q(app), s)).toBe("ok");
+    expect(await checkPassword(from("2.2.2.2"), " right-password\n", q(app), s)).toBe("ok"); expect(await checkPassword(from("2.2.2.2"), "right -password", q(app), s)).toBe("wrong");
     expect(JSON.stringify(await q(app)("select who from power.login_failures"))).not.toContain("1.1.1.1");
+  });
+  it("reset link: fixed address, limited, works once; the hash is stored; a new server setting counts again", async () => {
+    Object.assign(process.env, { DATABASE_URL: "test", APP_PASSWORD: "right-password", RESEND_API_KEY: "k", RESET_EMAIL_FROM: "a@x.test", RESET_EMAIL_TO: "owner@x.test" });
+    delete process.env.APP_URL; expect(canReset()).toBe(false); process.env.APP_URL = "https://app.test/"; expect(canReset()).toBe(true);
+    const mails: { to: string[]; text: string }[] = [], post = (async (_u: string, i: RequestInit) => { mails.push(JSON.parse(i.body as string)); return new Response("{}"); }) as unknown as typeof fetch;
+    const r = new Request("https://x.test/", { headers: { "x-real-ip": "3.3.3.3" } }), db = q(app), old = await readSecret(db);
+    expect(await sendLink(db, old, post)).toBe("sent"); expect(await sendLink(db, old, post)).toBe("wait"); expect(mails.map((m) => m.to)).toEqual([["owner@x.test"]]);
+    const token = /https:\/\/app\.test\/#reset=(\S+)/.exec(mails[0].text)![1];
+    expect(isToken(token, old)).toBe(true); expect(isToken(token, old, Date.now() + 31 * 60_000)).toBe(false); expect(isToken(token.replace(/^\d/, "9"), old)).toBe(false);
+    for (const x of [undefined, null, "", ".", "9999999999999", openCookie(r, old).split(/[=;]/)[1]]) expect(isToken(x, old)).toBe(false); // a session cookie is not a reset link
+    const signedIn = new Request("https://x.test/", { headers: { cookie: openCookie(r, old) } }), now = await setPassword("chosen by link", old, db);
+    expect(await readSecret(db)).toEqual(now); expect(isToken(token, now!)).toBe(false); expect(isLoggedIn(signedIn, old)).toBe(true); expect(isLoggedIn(signedIn, now!)).toBe(false);
+    expect(await checkPassword(r, "chosen by link ", db, now!)).toBe("ok"); expect(await checkPassword(r, "right-password", db, now!)).toBe("wrong");
+    expect(JSON.stringify(await db("select * from power.login"))).not.toMatch(/chosen|right-password/);
+    const next = await setPassword("another one", now!, db); expect(next).not.toBeNull(); expect(await setPassword("too late", now!, db)).toBeNull(); expect(isToken(makeToken(now!), next!)).toBe(false);
+    process.env.APP_PASSWORD = "newer-setting"; expect(await readSecret(db)).toEqual({ text: "newer-setting", hashed: false });
   });
 });
 
 describe("session", () => {
   it("only a signed cookie of the present password opens the data", () => {
     process.env.DATABASE_URL = "postgres://x"; process.env.APP_PASSWORD = "right-password";
-    const with_ = (c: string) => new Request("https://x.test/", { headers: { cookie: c } }), set = openCookie(with_("")), c = set.split(";")[0];
+    const S = (text: string) => ({ text, hashed: false }), s = S("right-password"), with_ = (c: string) => new Request("https://x.test/", { headers: { cookie: c } }), set = openCookie(with_(""), s), c = set.split(";")[0];
     expect(set).toMatch(/HttpOnly; SameSite=Lax; .*Secure/);
-    expect(isLoggedIn(with_(`a=b; ${c}`))).toBe(true);
-    expect(isLoggedIn(with_(""))).toBe(false);
-    expect(isLoggedIn(with_(c.replace(/=\d/, "=9")))).toBe(false);
-    expect(isLoggedIn(with_(c), Date.now() + 31 * 86_400_000)).toBe(false);
-    process.env.APP_PASSWORD = "other-password"; expect(isLoggedIn(with_(c))).toBe(false);
-    process.env.APP_PASSWORD = ""; expect(isLoggedIn(with_(openCookie(with_("")).split(";")[0]))).toBe(false); // no password set up: closed
+    expect(isLoggedIn(with_(`a=b; ${c}`), s)).toBe(true);
+    expect(isLoggedIn(with_(""), s)).toBe(false);
+    expect(isLoggedIn(with_(c.replace(/=\d/, "=9")), s)).toBe(false);
+    expect(isLoggedIn(with_(c), s, Date.now() + 31 * 86_400_000)).toBe(false);
+    expect(isLoggedIn(with_(c), S("other-password"))).toBe(false);
+    process.env.APP_PASSWORD = ""; expect(isLoggedIn(with_(openCookie(with_(""), s).split(";")[0]), s)).toBe(false); // no password set up: closed
   });
 });

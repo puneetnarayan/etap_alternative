@@ -10,6 +10,8 @@ in the browser, as before; there is no login then.
 3. Server settings (Vercel: project → Settings → Environment Variables, Production, type Sensitive), then deploy again:
    - `DATABASE_URL`: connection string of `power_app`, pooled, with `sslmode=verify-full`.
    - `APP_PASSWORD`: the shared password, at least 8 characters; make it long. A new password logs everyone out. With a database and no password the app stays closed.
+4. For the "Reset password" button (without these it is not shown): `RESEND_API_KEY` (Resend, sending access only), `RESET_EMAIL_FROM` (an address of a domain
+   verified there), `RESET_EMAIL_TO` (the only address that gets the link) and `APP_URL` (web address of the app, for the link).
 
 ## What is where
 
@@ -21,6 +23,7 @@ in the browser, as before; there is no login then.
 | IMCC feeds, typed transformer and equipment details, feeders switch | `power.ecr_design` | one row per ECR |
 | Design basis | `power.settings` | one for all projects |
 | Equipment library and own fields | `power.settings` | one for all projects (`docs/equipment.md`) |
+| Password chosen with a reset link | `power.login` | one row: a salted hash, not the password |
 | Practice project, SLD editor drawings, view and drawing style | – | stay in the browser |
 
 Nothing is erased: removed projects, ECRs and lists get a mark and are hidden. The layout app has no login of its own, so project and ECR names can be seen by anyone
@@ -37,7 +40,9 @@ One request can hold about 4 MB (limit of Vercel), so a single load list has to 
 
 ## Security
 
-Signed cookie (HttpOnly, 30 days), eight wrong passwords per address in 15 minutes, requests from other websites refused. Everyone with the password has the same
+Signed cookie (HttpOnly, 30 days), eight wrong passwords per address in 15 minutes, requests from other websites refused.
+The reset link works once and for 30 minutes, goes only to `RESET_EMAIL_TO`, and at most five are sent in an hour. The new password logs everyone out and replaces
+`APP_PASSWORD`, until that setting is changed: then the setting counts again. Everyone with the password has the same
 rights, and the app does not record who changed what.
 
 ## Tests

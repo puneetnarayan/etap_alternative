@@ -6,3 +6,4 @@ grant insert (id, name), update (name) on public.projects to power_app;
 grant insert (id, project_id, name, position), update (name, version, removed_at, updated_at) on public.ecrs to power_app;
 grant select, insert, update on power.panels, power.ecr_design, power.settings, power.removed_projects to power_app;
 grant select, insert, delete on power.login_failures to power_app;
+grant select, insert, update on power.login to power_app;
