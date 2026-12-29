@@ -38,3 +38,10 @@ create table if not exists power.removed_projects(
 -- Wrong passwords, to slow down guessing. who is a keyed hash of the address, not the address.
 create table if not exists power.login_failures(who text not null, at timestamptz not null default now());
 create index if not exists login_failures_at on power.login_failures(at);
+
+-- The password chosen with a reset link, as a salted hash (never the password). setting: keyed mark of the APP_PASSWORD at that time; when that setting changes, it counts again.
+create table if not exists power.login(
+ id int primary key default 1 check (id=1),
+ hash text not null,
+ setting text not null,
+ updated_at timestamptz not null default now());

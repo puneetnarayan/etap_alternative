@@ -23,7 +23,7 @@ export async function call<T>(url: string, method = "GET", body?: unknown): Prom
   throw new Problem(j?.error ?? (r.status === 413 ? "The list is too large to be stored (limit about 4 MB)." : `The server answered ${r.status}.`), r.status);
 }
 const send = (ops: Op[]) => call("/api/plant", "POST", { ops });
-export interface Session { mode: "browser" | "database"; open?: boolean; error?: string }
+export interface Session { mode: "browser" | "database"; open?: boolean; error?: string; /** A reset link can be sent. */ reset?: boolean }
 
 const held = new Map<string, Held>();
 let basisRev = 0;

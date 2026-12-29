@@ -408,8 +408,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const pinned = !narrow && (isEditor ? navPins.editor ?? false : navPins.main ?? view !== "b");
   const pin = (on: boolean) => { const v = { ...navPins, [isEditor ? "editor" : "main"]: on }; setNavPins(v); try { localStorage.setItem(NAV_KEY, JSON.stringify(v)); } catch { /* ignore */ } };
 
-  const gate = !plant.ready || plant.login;
-  if (viewer) return <ShellContext.Provider value={ctx}>{gate ? <Gate viewer /> : children}</ShellContext.Provider>;
+  const gate = !plant.ready || plant.login || (!!plant.token && plant.mode === "database");
+  if (viewer) return <ShellContext.Provider value={ctx}>{gate ? <Gate key={plant.token} viewer /> : children}</ShellContext.Provider>;
   return (
     <ShellContext.Provider value={ctx}>
       <div style={{ display: "flex", flexDirection: "column", ...(isEditor ? { height: "100dvh" } : { minHeight: "100vh" }) }}>
@@ -495,7 +495,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </div>}
       </div>
       </div>
-      {gate && <Gate viewer={false} />}
+      {gate && <Gate key={plant.token} viewer={false} />}
       {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} onGo={goTo} onExport={onExport} hasList={!!loadList} hasImcc={!!imccList} />}
     </ShellContext.Provider>
   );
