@@ -83,7 +83,7 @@ export default function EcrPage() {
   };
   const report = async () => { if (!s) return; const { ecrWorkbookBuffer } = await import("@/core/ecr-workbook"); download(await ecrWorkbookBuffer(project.name, ecr, s, book.lib), `ECR_${fileBase(project.name)}_${fileBase(ecr.name)}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); };
 
-  const kpi = (label: string, value: ReactNode) => <div style={{ border: "1px solid #ddd", borderRadius: 8, padding: "2px 10px", background: "#fff", color: "#222" }}><small style={{ color: "#666", display: "block" }}>{label}</small><b style={{ fontSize: 17 }}>{value}</b></div>;
+  const kpi = (label: string, value: ReactNode) => <div className="glass" style={{ padding: "2px 10px", color: "#222" }}><small style={{ color: "#666", display: "block" }}>{label}</small><b style={{ fontSize: 17 }}>{value}</b></div>;
   const link = (text: string, run: () => void) => <button type="button" onClick={run} style={{ border: "none", background: "none", color: "#2A66B0", textDecoration: "underline", padding: "0 3px", font: "inherit" }}>{text}</button>;
   const total = [...(s?.pmccs ?? []).flatMap((p) => p.groups).reduce((m, g) => m.set(g.ratingKva, (m.get(g.ratingKva) ?? 0) + g.count), new Map<number, number>())].map(([k, c]) => `${c} × ${fmtInt(k)}`).join(" + ");
   return (

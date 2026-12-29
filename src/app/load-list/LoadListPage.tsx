@@ -245,8 +245,8 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.querySelector<HTMLElement>("input,select")?.focus(); }, []);
   return (
-    <div onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.28)", zIndex: 40, display: "grid", placeItems: "center", padding: 12 }}>
-      <div ref={box} role="dialog" aria-modal="true" aria-label={title} onKeyDown={(e) => { if (e.key === "Escape") close(); }} style={{ background: "#fff", borderRadius: 10, padding: 16, width: "min(460px, 100%)", maxHeight: "90vh", overflow: "auto", boxShadow: "0 10px 30px rgba(0,0,0,.3)", fontSize: 13 }}>
+    <div onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }} className="glass-veil" style={{ position: "fixed", inset: 0, zIndex: 40, display: "grid", placeItems: "center", padding: 12 }}>
+      <div ref={box} role="dialog" className="glass-pop" aria-modal="true" aria-label={title} onKeyDown={(e) => { if (e.key === "Escape") close(); }} style={{  padding: 16, width: "min(460px, 100%)", maxHeight: "90vh", overflow: "auto", fontSize: 13 }}>
         <style>{".f2{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.f2 .w{grid-column:1/-1}.f2 label>span{display:block;color:#666;font-size:12px;margin-bottom:2px}.f2 input,.f2 select{width:100%;box-sizing:border-box;padding:5px 7px;background:#FFFBE6;border:1px solid #d9cf9f;border-radius:6px;font:inherit}"}</style>
         <h2 style={{ margin: "0 0 10px", fontSize: 17 }}>{title}</h2>{children}
       </div>

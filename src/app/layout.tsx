@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import AppShell from "./AppShell";
 import "./globals.css";
+import "./glass.css";
 
 export const metadata = {
   title: "Open Power Design",

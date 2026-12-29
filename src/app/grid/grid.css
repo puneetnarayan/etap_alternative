@@ -1,4 +1,4 @@
-.sg{position:relative;overflow:auto;border:1px solid #d0d0ca;border-radius:6px;background:#fff;font-size:12.5px;line-height:1.2;color:#222;user-select:none;-webkit-user-select:none}
+.sg{position:relative;overflow:auto;border:1px solid #cfd6df;border-radius:10px;background:#fff;font-size:12.5px;line-height:1.2;color:#222;user-select:none;-webkit-user-select:none}
 .sg:focus{outline:2px solid #9CC3EA;outline-offset:1px}
 .sg-in{position:relative}
 .sg-r{display:flex}.sg-l{position:absolute;left:0;height:21px}
@@ -20,8 +20,8 @@
 .sg-dd{font-size:10px;font-weight:400;color:#a59b72;cursor:pointer;padding:3px 0 3px 5px}.sg-dd:hover{color:#1d4f86}
 .sg-fill{position:absolute;right:-1px;bottom:-1px;width:8px;height:8px;background:#2b7cd3;border:1px solid #fff;cursor:crosshair;z-index:3}
 .sg-input{position:absolute;box-sizing:border-box;border:2px solid #2b7cd3;border-radius:0;padding:0 5px;font:inherit;background:#fff;color:#222;z-index:3;outline:none}.sg-input.n{text-align:right}
-.sg-menu{position:fixed;z-index:30;overflow:auto;box-sizing:border-box;background:#fff;color:#222;border:1px solid #bbb;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.2);padding:4px;font-size:13px}
-.sg-menu [role=option],.sg-menu button{display:block;width:100%;box-sizing:border-box;text-align:left;border:none;background:none;font:inherit;padding:4px 10px;border-radius:4px;cursor:pointer;min-height:24px}
+.sg-menu{position:fixed;z-index:30;overflow:auto;box-sizing:border-box;background:var(--glass-pop);color:#222;border:1px solid rgba(255,255,255,.8);border-radius:12px;box-shadow:var(--glass-float);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);padding:4px;font-size:13px}
+.sg-menu [role=option],.sg-menu button{display:block;width:100%;box-sizing:border-box;text-align:left;border:none;background:none;font:inherit;padding:4px 10px;border-radius:7px;cursor:pointer;min-height:24px}
 .sg-menu [role=option]:hover,.sg-menu button:hover,.sg-menu [aria-selected=true]{background:#D6E6F7}
 .sg-cap{font-size:11px;color:#898781;padding:6px 10px 2px;border-top:1px solid #eee;margin-top:4px}
 .sg-note{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:#666;margin:0 0 6px}.sg-note button{border-radius:12px;padding:2px 9px;font-size:12px}

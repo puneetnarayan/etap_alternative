@@ -94,7 +94,7 @@ export default function LibraryPage() {
       <style>{".eq button{padding:2px 8px;font-size:13px;white-space:nowrap}.eq-gap{border-collapse:collapse;width:100%}.eq-gap td,.eq-gap th{border:1px solid #d5d5cf;padding:2px 6px;text-align:center}.eq-gap th{background:#FCE4CC}"}</style>
       <h1 style={{ position: "absolute", width: 1, height: 1, margin: 0, overflow: "hidden", clipPath: "inset(50%)" }}>Library</h1>
       <Tabs inline tabs={[{ key: "all" as Tab, label: `All (${count("all")})` }, ...KINDS.map((k) => ({ key: k.key as Tab, label: `${k.label} (${count(k.key)})` }))]} value={tab} onChange={setTab} />
-      <div role="toolbar" aria-label="Library" style={{ display: "flex", flexWrap: "wrap", gap: 7, alignItems: "center", background: "#EEF4FB", borderRadius: 6, padding: "2px 9px", margin: "4px 0 5px", minHeight: 28 }}>
+      <div role="toolbar" aria-label="Library" className="glass" style={{ display: "flex", flexWrap: "wrap", gap: 7, alignItems: "center", padding: "2px 9px", margin: "4px 0 5px", minHeight: 28 }}>
         <b>{chosen.length || "None"} chosen</b>
         <button type="button" disabled={!chosen.length} onClick={check} style={{ background: "#fff" }}>✓ Mark checked</button>
         <button type="button" disabled={!chosen.length} onClick={remove} style={{ background: "#FBE3E1" }}>🗑 Remove</button>
@@ -123,7 +123,7 @@ export default function LibraryPage() {
 
 function Side({ e, lib, uses, gaps, ticked, tick, n, update }: { e: LibEntry; lib: EquipLibrary; uses: string[]; gaps: LibGap[]; ticked: (g: LibGap) => boolean; tick: (g: LibGap, on: boolean) => void; n: number; update: () => void }) {
   return (
-    <aside aria-label={`Entry ${e.name}`} style={{ flex: "0 1 430px", border: "1px solid #d5d5d0", borderRadius: 8, padding: "7px 10px", boxSizing: "border-box", background: "#fff", color: "#222", maxHeight: "calc(100dvh - var(--top, 34px) - 90px)", overflow: "auto" }}>
+    <aside aria-label={`Entry ${e.name}`} className="glass" style={{ flex: "0 1 430px", padding: "7px 10px", boxSizing: "border-box", color: "#222", maxHeight: "calc(100dvh - var(--top, 34px) - 90px)", overflow: "auto" }}>
       <div style={{ display: "flex", gap: 7, alignItems: "center" }}><b style={{ fontSize: 15, flex: 1 }}>{e.name || "(no name)"}</b><span style={{ background: e.values.checked ? "#C6EFCE" : "#EEE", borderRadius: 10, padding: "1px 9px", fontSize: 11.5 }}>{e.values.checked ? `✓ ${e.values.checked}` : "not checked"}</span></div>
       <p style={{ margin: "4px 0", color: "#555" }}>{mainData(lib, e) || "No values yet."}</p>
       {!uses.length ? <p style={{ margin: "4px 0" }}>Not used in an item yet.</p> : <details><summary>Used in {items(uses.length)}</summary><ul style={{ margin: "3px 0", paddingLeft: 18 }}>{uses.map((u, i) => <li key={i}>{u}</li>)}</ul></details>}

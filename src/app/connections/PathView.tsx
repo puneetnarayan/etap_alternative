@@ -21,7 +21,7 @@ export default function PathView({ c, id, onPick }: { c: Connections; id: string
     <g key={key}><rect x={x} y={y} width={W} height={H} rx={7} fill="#fff" stroke="#C77700" strokeDasharray="5 4" /><text x={x + W / 2} y={y + 19} textAnchor="middle" fontSize={12} fontWeight={700} fill="#8a5200">Supply not known</text><text x={x + W / 2} y={y + 35} textAnchor="middle" fontSize={10.5} fill="#8a5200">see below</text></g>
   );
   return (
-    <div style={{ overflowX: "auto", background: "#fff", border: "1px solid #ddd", borderRadius: 8 }}>
+    <div className="paper" style={{ overflowX: "auto" }}>
       <svg data-path viewBox={`0 0 ${width} ${height}`} role="group" aria-label={`Supply of ${c.nodes.get(id)!.name}`} style={{ display: "block", width: "100%", minWidth: Math.round(width * 0.72), maxWidth: width, fontFamily: "inherit" }}>
         <defs>{[["cn-a", "#2e8b57"], ["cn-b", "#C77700"]].map(([k, f]) => <marker key={k} id={k} viewBox="0 0 8 8" refX={7} refY={4} markerWidth={9} markerHeight={9} markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill={f} /></marker>)}</defs>
         <text x={X0} y={17} fontSize={11.5} fontWeight={700} fill="#2e8b57">Normal supply</text>

@@ -120,7 +120,7 @@ export default function EquipmentPage() {
         <button type="button" aria-pressed={side} onClick={() => setSide(!side)} title="All details of the chosen item, at the right" style={{ background: side ? "#B5EAD7" : "#F3F3F1" }}>Details</button>
         <ShowFieldsButton short type={kind === "trafo" ? "trafo" : kind === "other" ? showTypeKey(one?.calc.type ?? "") : "pmcc"} />
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 7, alignItems: "center", background: "#EEF4FB", borderRadius: 6, padding: "2px 9px", marginBottom: 5, minHeight: 28 }}>
+      <div className="glass" style={{ display: "flex", flexWrap: "wrap", gap: 7, alignItems: "center", padding: "2px 9px", marginBottom: 5, minHeight: 28 }}>
         <b>{chosen.length || "None"} chosen</b>
         <label style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>Set <select aria-label="Field to set" value={field.id} onChange={(e) => setBulk({ id: e.target.value, value: "" })}>{fieldsOf(lib, kind).filter((f) => !["tag", "layout", "checked"].includes(f.id)).map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}</select></label>
         <input aria-label="Value for all" value={bulk.value} maxLength={200} placeholder="value for all" onChange={(e) => setBulk({ ...bulk, value: e.target.value })} style={{ width: 105, padding: "2px 7px", background: "#FFFBE6" }} />
@@ -170,7 +170,7 @@ function Side({ item, more, height, set, sld, lib = EMPTY_LIBRARY, save }: { lib
     "Make and documents": null, "Own fields": null,
   };
   return (
-    <aside className="eq-side" aria-label={`Details of ${item.name}`} style={{ flex: "0 1 350px", border: "1px solid #d5d5d0", borderRadius: 8, padding: "7px 10px", maxHeight: height, overflow: "auto", boxSizing: "border-box", background: "#fff", color: "#222" }}>
+    <aside className="eq-side glass" aria-label={`Details of ${item.name}`} style={{ flex: "0 1 350px", padding: "7px 10px", maxHeight: height, overflow: "auto", boxSizing: "border-box", color: "#222" }}>
       <div style={{ display: "flex", gap: 7, alignItems: "center", flexWrap: "wrap" }}><b style={{ fontSize: 15 }}>{item.name}</b><span style={{ flex: 1 }} /><span style={pill(look(item))} title={item.missing.length ? `Missing: ${item.missing.join(", ")}` : undefined}>{stateText(item)}</span></div>
       {more > 0 && <small style={{ color: "#666" }}>The first of {more + 1} chosen items.</small>}
       {item.gone && <p style={{ margin: "4px 0", color: "#9a5a00" }}>Neither the design nor the layout has this item now. Its details are kept; clear the cells to remove it.</p>}
